@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Astro Jobs</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBc3RybyBKb2JzIGxvZ28iPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJhc3Ryb0ciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2E1NWU2Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzBiMTAyMCIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9InVybCgjYXN0cm9HKSIvPgogIDxlbGxpcHNlIGN4PSIzMiIgY3k9IjMyIiByeD0iMjQiIHJ5PSI5IiB0cmFuc2Zvcm09InJvdGF0ZSgtMjUgMzIgMzIpIiBmaWxsPSJub25lIiBzdHJva2U9IiM4ZmEyZmYiIHN0cm9rZS13aWR0aD0iMi41IiBvcGFjaXR5PSIuOSIvPgogIDxwYXRoIGQ9Ik0zMiAxMSBMMzYuNSAyNy41IEw1MyAzMiBMMzYuNSAzNi41IEwzMiA1MyBMMjcuNSAzNi41IEwxMSAzMiBMMjcuNSAyNy41IFoiIGZpbGw9IiNmZmQzNmIiLz4KICA8Y2lyY2xlIGN4PSI0OSIgY3k9IjE5IiByPSIzLjYiIGZpbGw9IiNmZmZmZmYiLz4KPC9zdmc+">
 <style>
   :root {
     --bg: #f3f5f9; --panel: #ffffff; --ink: #14213d; --muted: #5b6785;
@@ -21,6 +22,8 @@
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   }
   .wrap { max-width: 1100px; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand svg { width: 46px; height: 46px; flex: none; }
   header { display: flex; flex-wrap: wrap; gap: 14px; align-items: end;
            justify-content: space-between; margin-bottom: 8px; }
   h1 { margin: 0; font-size: 1.7rem; letter-spacing: -0.02em; }
@@ -85,6 +88,7 @@
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   .err { color: var(--danger); font-size: .85rem; margin-top: 10px; min-height: 1em; }
   .note { color: var(--muted); font-size: .8rem; margin-top: 36px; text-align: center; }
+  select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
   button.ck[aria-pressed=true] { background: #2a7f4f; border-color: #2a7f4f; color: #fff; }
@@ -119,12 +123,27 @@
 <body>
 <div class="wrap">
   <header>
-    <div>
-      <h1>Astro Jobs</h1>
-      <div class="sub" id="count"></div>
+    <div class="brand">
+      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Astro Jobs logo">
+  <defs>
+    <linearGradient id="astroG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a55e6"/>
+      <stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#astroG)"/>
+  <ellipse cx="32" cy="32" rx="24" ry="9" transform="rotate(-25 32 32)" fill="none" stroke="#8fa2ff" stroke-width="2.5" opacity=".9"/>
+  <path d="M32 11 L36.5 27.5 L53 32 L36.5 36.5 L32 53 L27.5 36.5 L11 32 L27.5 27.5 Z" fill="#ffd36b"/>
+  <circle cx="49" cy="19" r="3.6" fill="#ffffff"/>
+</svg>
+      <div>
+        <h1>Astro Jobs</h1>
+        <div class="sub" id="count"></div>
+      </div>
     </div>
     <div class="tools" id="siteTools">
       <input type="search" id="q" placeholder="Filter sites…" aria-label="Filter sites">
+      <select class="filter" id="groupFilter" aria-label="Show one section"></select>
       <button class="toggle" id="hideBtn" aria-pressed="false" title="Hide sites you have already checked today">Hide checked</button>
       <button class="primary" id="addBtn">+ Add site</button>
     </div>
@@ -151,6 +170,7 @@
     <div class="row" style="margin:18px 0">
       <button class="primary" id="appAdd">+ Save a position</button>
       <button class="small" id="appConn">Google connection</button>
+      <select class="filter" id="appFilter" aria-label="Filter by status"></select>
       <a class="meta" id="lnkApps" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
       <span class="meta connLabel"></span>
     </div>
@@ -161,6 +181,8 @@
     <div class="row" style="margin:18px 0">
       <button class="primary" id="profAdd">+ Add professor</button>
       <button class="small" id="profConn">Google connection</button>
+      <select class="filter" id="profCountry" aria-label="Filter by country"></select>
+      <select class="filter" id="profInst" aria-label="Filter by university"></select>
       <a class="meta" id="lnkProfs" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
       <span class="meta connLabel"></span>
     </div>
@@ -214,6 +236,12 @@
   <div>
     <label for="pName">Name</label><input id="pName" type="text" maxlength="100">
     <label for="pInst">Institution</label><input id="pInst" type="text" maxlength="120">
+    <label for="pCountry">Country</label><select id="pCountry"></select>
+    <div id="pNewCountryBox" hidden>
+      <label for="pNewCountry">New country name</label>
+      <input id="pNewCountry" type="text" maxlength="60" list="countryList" placeholder="e.g. UK">
+      <datalist id="countryList"></datalist>
+    </div>
     <label for="pEmail1">Email 1</label><input id="pEmail1" type="text" inputmode="email" maxlength="120">
     <label for="pEmail2">Email 2 (optional)</label><input id="pEmail2" type="text" inputmode="email" maxlength="120">
     <label for="pArea">Research area</label><input id="pArea" type="text" maxlength="150">
@@ -251,6 +279,7 @@ const KEY = "astroJobsState.v1";
 // ---------- state (saved in the browser) ----------
 let state = { custom: [], hidden: [], checked: {} };
 let hideChecked = false;
+let groupFilter = "";
 try {
   const raw = localStorage.getItem(KEY);
   if (raw) state = Object.assign(state, JSON.parse(raw));
@@ -290,7 +319,10 @@ function render() {
   root.innerHTML = "";
   let shown = 0;
   const cats = [...new Set(sites.map(s => s.cat))];
+  groupFilter = fillSelect(document.getElementById("groupFilter"), "All sections (" + sites.length + ")",
+    cats.map(c => [c, c + " (" + sites.filter(s => s.cat === c).length + ")"]), groupFilter);
   for (const cat of cats) {
+    if (groupFilter && cat !== groupFilter) continue;
     const items = sites.filter(s => s.cat === cat && (s.name + " " + s.host).toLowerCase().includes(term) && !(hideChecked && isChecked(s)));
     if (!items.length) continue;
     shown += items.length;
@@ -341,6 +373,7 @@ function render() {
   document.getElementById("count").textContent = sites.length + " sites · " + sites.filter(isChecked).length + " checked today";
 }
 q.addEventListener("input", render);
+document.getElementById("groupFilter").onchange = e => { groupFilter = e.target.value; render(); };
 
 // ---------- remove ----------
 function removeSite(s) {
@@ -464,6 +497,23 @@ function normUrl(u) {
     return x.host.replace(/^www\./i, "").toLowerCase() + x.pathname.replace(/\/+$/, "").toLowerCase() + x.search;
   } catch (e) { return u.toLowerCase(); }
 }
+// Builds a dropdown from [value, label] pairs; keeps the current choice only if it still exists.
+function fillSelect(sel, allLabel, options, current) {
+  sel.innerHTML = "";
+  const all = el("option", "", allLabel); all.value = ""; sel.appendChild(all);
+  for (const [v, l] of options) { const o = el("option", "", l); o.value = v; sel.appendChild(o); }
+  const ok = options.some(([v]) => v === current) ? current : "";
+  sel.value = ok; return ok;
+}
+// Distinct values of a field with counts; "usa" / "USA " count as one.
+function groups(list, field) {
+  const m = new Map();
+  for (const x of list) {
+    const v = (x[field] || "").trim(); if (!v) continue;
+    const k = key(v); if (!m.has(k)) m.set(k, { label: v, n: 0 }); m.get(k).n++;
+  }
+  return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
 function selectOf(values, current, label, onchange, prefix) {
   const sel = el("select", "st"); sel.setAttribute("aria-label", label);
   for (const v of values) { const o = el("option", "", (prefix || "") + v); o.value = v; sel.appendChild(o); }
@@ -515,7 +565,7 @@ async function call(url, params) {
   catch (e) {
     if (e.message !== "blocked") throw e;
     try { return await (await fetch(url + "?" + new URLSearchParams(params))).json(); }
-    catch (e2) { throw new Error("blocked"); }
+    catch (e2) { window.callLog = "page: " + location.protocol + "//" + (location.host || "local file") + "; script tag blocked; fetch: " + e2.message; throw new Error("blocked"); }
   }
 }
 function why(e) {
@@ -574,11 +624,15 @@ const renderAll = () => { renderApps(); renderProfs(); };
 
 // ---------- applications ----------
 const STATUSES = ["Interested", "Preparing", "Submitted", "Skipped"], LOR = ["Not required", "Pending", "Submitted"];
+let appStatus = "";
+af("appFilter").onchange = e => { appStatus = e.target.value; renderApps(); };
 function renderApps() {
   const list = af("appList"); list.innerHTML = "";
   const done = a => a.status === "Submitted" || a.status === "Skipped";
-  const sorted = apps.slice().sort((a, b) => done(a) - done(b) || (a.deadline || "").localeCompare(b.deadline || ""));
-  if (!sorted.length) list.appendChild(el("p", "meta", "No saved positions yet. Click “+ Save a position” when you find one."));
+  const counts = {}; apps.forEach(a => { const st = a.status || "Interested"; counts[st] = (counts[st] || 0) + 1; });
+  appStatus = fillSelect(af("appFilter"), "All statuses (" + apps.length + ")", STATUSES.map(st => [st, st + " (" + (counts[st] || 0) + ")"]), appStatus);
+  const sorted = apps.filter(a => !appStatus || (a.status || "Interested") === appStatus).sort((a, b) => done(a) - done(b) || (a.deadline || "").localeCompare(b.deadline || ""));
+  if (!sorted.length) list.appendChild(el("p", "meta", apps.length ? "No positions with that status." : "No saved positions yet. Click “+ Save a position” when you find one."));
   for (const a of sorted) {
     const card = el("div", "card" + (done(a) ? " done" : ""));
     const main = a.url || a.otherLink, h = el("h3"), t = el(main ? "a" : "span", "", a.title);
@@ -658,18 +712,43 @@ af("aSave").onclick = async () => {
 
 // ---------- professors ----------
 const PSTAT = ["Not contacted", "Contacted", "Replied", "Reminder needed", "Reminded"];
+let profCountry = "", profInst = "";
+af("profCountry").onchange = e => { profCountry = e.target.value; profInst = ""; renderProfs(); };
+af("profInst").onchange = e => { profInst = e.target.value; renderProfs(); };
+const COUNTRIES = ["Australia", "Austria", "Belgium", "Canada", "China", "Czechia", "Denmark", "Finland", "France", "Germany", "Hong Kong",
+  "Hungary", "India", "Ireland", "Israel", "Italy", "Japan", "Netherlands", "Norway", "Poland", "Portugal", "South Africa", "South Korea",
+  "Spain", "Sweden", "Switzerland", "Taiwan", "UAE", "UK", "USA"];
+af("countryList").innerHTML = COUNTRIES.map(c => '<option value="' + c + '">').join("");
+function fillCountry(selected) {
+  const sel = af("pCountry"); sel.innerHTML = "";
+  const add = (v, l) => { const o = el("option", "", l); o.value = v; sel.appendChild(o); };
+  add("", "Not set"); groups(profs, "country").forEach(c => add(c.label, c.label)); add(OTHER, "Other (type a new country)…");
+  const m = selected && [...sel.options].find(o => o.value && o.value !== OTHER && key(o.value) === key(selected));
+  sel.value = m ? m.value : "";
+  af("pNewCountryBox").hidden = sel.value !== OTHER;
+}
+af("pCountry").onchange = () => { const o = af("pCountry").value === OTHER; af("pNewCountryBox").hidden = !o; if (o) af("pNewCountry").focus(); };
 const PRANK = { "Reminder needed": 0, "Contacted": 1, "Reminded": 1, "Not contacted": 2, "Replied": 3 };
 const lastContact = p => p.reminder2 || p.reminder1 || p.contactDate || "";
 function renderProfs() {
   const list = af("profList"); list.innerHTML = "";
-  const sorted = profs.slice().sort((a, b) => (PRANK[a.status] ?? 2) - (PRANK[b.status] ?? 2) || lastContact(a).localeCompare(lastContact(b)) || a.name.localeCompare(b.name));
-  if (!sorted.length) list.appendChild(el("p", "meta", "No professors yet. Click “+ Add professor”."));
+  const noCountry = p => !(p.country || "").trim();
+  const copts = groups(profs, "country").map(c => [key(c.label), c.label + " (" + c.n + ")"]);
+  const missing = profs.filter(noCountry).length;
+  if (missing) copts.push(["__none__", "Not set (" + missing + ")"]);
+  profCountry = fillSelect(af("profCountry"), "All countries (" + profs.length + ")", copts, profCountry);
+  const inCountry = profs.filter(p => !profCountry || (profCountry === "__none__" ? noCountry(p) : key(p.country) === profCountry));
+  profInst = fillSelect(af("profInst"), "All universities (" + inCountry.length + ")",
+    groups(inCountry, "institution").map(i => [key(i.label), i.label + " (" + i.n + ")"]), profInst);
+  const visible = inCountry.filter(p => !profInst || key(p.institution) === profInst);
+  const sorted = visible.sort((a, b) => (PRANK[a.status] ?? 2) - (PRANK[b.status] ?? 2) || lastContact(a).localeCompare(lastContact(b)) || a.name.localeCompare(b.name));
+  if (!sorted.length) list.appendChild(el("p", "meta", profs.length ? "No professors match these filters." : "No professors yet. Click “+ Add professor”."));
   for (const p of sorted) {
     const card = el("div", "card" + (p.status === "Replied" ? " done" : ""));
     const h = el("h3"), t = el(p.url ? "a" : "span", "", p.name);
     if (p.url) { t.href = p.url; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
-    card.appendChild(el("div", "meta", [p.institution, p.area].filter(Boolean).join("  ·  ")));
+    card.appendChild(el("div", "meta", [p.institution, p.country, p.area].filter(Boolean).join("  ·  ")));
     const emails = [p.email1, p.email2].filter(Boolean);
     if (emails.length) {
       const c = el("div", "meta", "Email: ");
@@ -717,6 +796,7 @@ af("pStatus").onchange = () => {
 function openProf(p, forceStatus) {
   profEditing = p || null; af("profTitle").textContent = p ? "Edit professor" : "Add a professor"; af("pErr").textContent = "";
   for (const [id, f] of Object.entries(PF)) af(id).value = p ? (p[f] || "") : "";
+  fillCountry(p ? p.country : ""); af("pNewCountry").value = "";
   af("pStatus").value = p ? (p.status || "Not contacted") : "Not contacted"; profRows();
   if (forceStatus) { af("pStatus").value = forceStatus; af("pStatus").onchange(); }
   af("profDlg").showModal(); af("pName").focus();
@@ -731,6 +811,10 @@ af("pSave").onclick = async () => {
   const rec = { name: v("pName"), institution: v("pInst"), email1: v("pEmail1"), email2: v("pEmail2"), area: v("pArea"),
                 url: httpify(v("pUrl")), status: af("pStatus").value, contactDate: af("pContact").value,
                 reminder1: af("pRem1").value, reminder2: af("pRem2").value };
+  let country = af("pCountry").value === OTHER ? v("pNewCountry") : af("pCountry").value;
+  if (af("pCountry").value === OTHER && !country) return err("Type the country name, or choose “Not set”.");
+  const known = groups(profs, "country").find(c => key(c.label) === key(country));
+  rec.country = known ? known.label : country;
   if (rec.status === "Not contacted") rec.contactDate = rec.reminder1 = rec.reminder2 = "";
   const others = profs.filter(x => x !== profEditing), mails = [rec.email1, rec.email2].filter(Boolean).map(x => x.toLowerCase());
   const dupMail = others.find(x => [x.email1, x.email2].filter(Boolean).some(m => mails.includes(m.toLowerCase())));
@@ -755,7 +839,7 @@ af("gTest").onclick = async () => {
   } catch (e) {
     gmsg(e.message === "timeout"
       ? "No valid reply. Usually: access is not set to “Anyone”, the address does not end in /exec, or the newest code was not deployed as a New version."
-      : "The address works in a browser tab, but this page was blocked from loading it. Turn off ad-blocker / privacy extensions for this page, and open the HTML file in a normal browser tab (not inside Jupyter), or try another browser.", "var(--danger)");
+      : "The address works in a browser tab, but this page was blocked from loading it. Turn off ad-blocker / privacy extensions for this page, and open the HTML file in a normal browser tab (not inside Jupyter), or try another browser. Details: " + (window.callLog || "none"), "var(--danger)");
   }
 };
 af("gSave").onclick = async () => {
