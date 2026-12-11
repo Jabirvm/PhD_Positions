@@ -506,16 +506,28 @@ function jsonp(url, params) {
     document.head.appendChild(sc);
   });
 }
+// Tries the script-tag route first; if the browser blocks it, falls back to a normal request.
+async function call(url, params) {
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {   // served by astro_jobs.py: it talks to Google for us
+    try { return await (await fetch("/gproxy?" + new URLSearchParams(Object.assign({ u: url }, params)))).json(); } catch (e) {}
+  }
+  try { return await jsonp(url, params); }
+  catch (e) {
+    if (e.message !== "blocked") throw e;
+    try { return await (await fetch(url + "?" + new URLSearchParams(params))).json(); }
+    catch (e2) { throw new Error("blocked"); }
+  }
+}
 function why(e) {
   const m = e.message;
   if (m === "timeout") return "Google gave no valid reply (check access is “Anyone”, the address ends in /exec, and the latest version is deployed). Your change is kept in this browser.";
-  if (m === "blocked") return "Could not reach Google (offline, or the address is wrong). Your change is kept in this browser.";
+  if (m === "blocked") return "Your browser blocked the request to Google (ad blocker or privacy extension, or the page is opened inside Jupyter). Your change is kept in this browser.";
   return "Google reported: " + m + ". Your change is kept in this browser.";
 }
 async function sync(payload) {
   if (!gurl) return false;
   try {
-    const d = await jsonp(gurl, payload ? { payload: JSON.stringify(payload) } : {});
+    const d = await call(gurl, payload ? { payload: JSON.stringify(payload) } : {});
     if (!d || d.error) throw new Error(d && d.error ? d.error : "bad reply");
     apps = d.applications; profs = d.professors; sheetUrls = d.urls || {};
     const needPush = adoptSites(d);
@@ -737,13 +749,13 @@ af("gOff").onclick = () => { gurl = ""; try { localStorage.removeItem(LS.url); }
 af("gTest").onclick = async () => {
   const u = af("gUrl").value.trim(); gmsg("Testing…");
   try {
-    const d = await jsonp(u, {});
+    const d = await call(u, {});
     if (d && d.error) return gmsg("Google replied with an error: " + d.error, "var(--danger)");
     gmsg("It works! Found " + d.applications.length + " position(s) and " + d.professors.length + " professor(s). Now click Connect.", "#2a7f4f");
   } catch (e) {
     gmsg(e.message === "timeout"
       ? "No valid reply. Usually: access is not set to “Anyone”, the address does not end in /exec, or the newest code was not deployed as a New version."
-      : "Could not reach that address. Check it and your internet connection.", "var(--danger)");
+      : "The address works in a browser tab, but this page was blocked from loading it. Turn off ad-blocker / privacy extensions for this page, and open the HTML file in a normal browser tab (not inside Jupyter), or try another browser.", "var(--danger)");
   }
 };
 af("gSave").onclick = async () => {
