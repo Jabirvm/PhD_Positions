@@ -582,6 +582,8 @@ async function sync(payload) {
     apps = d.applications; profs = d.professors; sheetUrls = d.urls || {};
     const needPush = adoptSites(d);
     persist(); setConn(); renderAll();
+    if (!(d.schema && d.schema.prof && d.schema.prof.includes("country")))
+      setConn("Your Google script is out of date, so countries cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
     if (needPush) {
       state.dirty = false; save();
       const full = { action: "siteSet", kind: "sites", custom: state.custom, hidden: state.hidden, checked: state.checked || {} };
