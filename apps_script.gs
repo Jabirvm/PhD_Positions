@@ -40,16 +40,24 @@ const FOLLOW_UP_DAYS = 7;
 const DIGEST_HOUR = 8;
 const EMAIL_REMINDERS_MIN = [3 * 1440 - 540, 1440 - 540]; // 9 AM, 3 days & 1 day before
 
+// changing any of these on an application re-creates its calendar events
+const EVENT_FIELDS = ['title', 'institution', 'topic', 'deadline', 'url', 'otherLink', 'contact', 'email',
+                      'notes', 'status', 'lorStatus', 'lorDeadline', 'interview'];
+
+// changing any of these on a professor re-creates the follow-up calendar event
+const PROF_EVENT_FIELDS = ['name', 'institution', 'status', 'contactDate', 'reminder1', 'reminder2'];
+
 const CFG = {
   app: {
     prop: 'APP_SHEET_ID', title: 'Astro - Applications', tab: 'Applications',
     head: ['id', 'title', 'institution', 'topic', 'deadline', 'url', 'contact', 'email',
-           'otherLink', 'notes', 'status', 'lorStatus', 'lorDeadline', 'eventId', 'lorEventId']
+           'otherLink', 'notes', 'status', 'lorStatus', 'lorDeadline', 'eventId', 'lorEventId',
+           'priority', 'funding', 'interview', 'docs', 'interviewEventId']
   },
   prof: {
     prop: 'PROF_SHEET_ID', title: 'Astro - Professors', tab: 'Professors',
     head: ['id', 'name', 'institution', 'email1', 'email2', 'area', 'url',
-           'status', 'contactDate', 'reminder1', 'reminder2', 'country']
+           'status', 'contactDate', 'reminder1', 'reminder2', 'country', 'appId', 'followEventId']
   }
 };
 
@@ -103,7 +111,9 @@ function state_() {
     applications: rows_('app'),
     professors: rows_('prof'),
     urls: { applications: book_('app').getUrl(), professors: book_('prof').getUrl() },
-    sites: sites_()
+    sites: sites_(),
+    settings: settings_(),
+    schema: { app: CFG.app.head, prof: CFG.prof.head }   // lets the dashboard detect an outdated script
   };
 }
 
@@ -113,6 +123,17 @@ function sites_() {
   const l = p.getProperty('SITES_LIST'), c = p.getProperty('SITES_CHECKED');
   const list = l ? JSON.parse(l) : { custom: [], hidden: [] };
   return { init: l !== null, custom: list.custom || [], hidden: list.hidden || [], checked: c ? JSON.parse(c) : {} };
+}
+
+/* ---------- small settings (e.g. your email templates) ---------- */
+function settings_() {
+  const v = PropertiesService.getScriptProperties().getProperty('SETTINGS');
+  return v ? JSON.parse(v) : {};
+}
+function writeSettings_(d) {
+  const s = settings_();
+  s[d.key] = d.value;
+  PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(s));
 }
 
 function writeSites_(d) {
@@ -163,12 +184,13 @@ function doGet(e) {
 
 function write_(d) {
   if (d.kind === 'sites') return writeSites_(d);
+  if (d.kind === 'settings') return writeSettings_(d);
   const kind = d.kind, cfg = CFG[kind], sh = sheet_(kind);
   if (!cfg) throw new Error('Unknown kind: ' + kind);
 
   if (d.action === 'add') {
     const rec = Object.assign({}, d, { id: Utilities.getUuid() });
-    if (kind === 'app') fixEvents_(rec);
+    if (kind === 'app') fixEvents_(rec); else fixProfEvent_(rec);
     sh.appendRow(cfg.head.map(h => rec[h] === undefined ? '' : rec[h]));
     return;
   }
@@ -179,17 +201,17 @@ function write_(d) {
   const row = i + 2;
 
   if (d.action === 'delete') {
-    if (kind === 'app') {
-      const r = obj_(kind, sh, row);
-      killEvent_(r.eventId); killEvent_(r.lorEventId);
-    }
+    const r = obj_(kind, sh, row);
+    [r.eventId, r.lorEventId, r.interviewEventId, r.followEventId].forEach(id => killEvent_(id));
     sh.deleteRow(row);
   } else if (d.action === 'update') {
     const rec = obj_(kind, sh, row);
+    const before = Object.assign({}, rec);
     cfg.head.forEach(h => {
-      if (!['id', 'eventId', 'lorEventId'].includes(h) && d[h] !== undefined) rec[h] = d[h];
+      if (!['id', 'eventId', 'lorEventId', 'interviewEventId', 'followEventId'].includes(h) && d[h] !== undefined) rec[h] = d[h];
     });
-    if (kind === 'app') fixEvents_(rec);
+    if (kind === 'app' && EVENT_FIELDS.some(k => before[k] !== rec[k])) fixEvents_(rec);
+    if (kind === 'prof' && PROF_EVENT_FIELDS.some(k => before[k] !== rec[k])) fixProfEvent_(rec);
     sh.getRange(row, 1, 1, cfg.head.length)
       .setValues([cfg.head.map(h => rec[h] === undefined ? '' : rec[h])]);
   }
@@ -197,16 +219,32 @@ function write_(d) {
 
 /* ---------- calendar ---------- */
 function fixEvents_(r) {
-  killEvent_(r.eventId); killEvent_(r.lorEventId);
-  r.eventId = ''; r.lorEventId = '';
+  killEvent_(r.eventId); killEvent_(r.lorEventId); killEvent_(r.interviewEventId);
+  r.eventId = ''; r.lorEventId = ''; r.interviewEventId = '';
   const open = r.status !== 'Submitted' && r.status !== 'Skipped';
   if (open && r.deadline)
     r.eventId = makeEvent_('DEADLINE: ' + r.title + ' (' + r.institution + ')', r.deadline, r);
   if (open && r.lorStatus === 'Pending' && r.lorDeadline)
     r.lorEventId = makeEvent_('LoR DUE: ' + r.title + ' (' + r.institution + ')', r.lorDeadline, r);
+  if (r.status !== 'Skipped' && r.interview)
+    r.interviewEventId = makeEvent_('INTERVIEW: ' + r.title + ' (' + r.institution + ')', r.interview, r);
 }
 
-function makeEvent_(title, date, r) {
+// Follow-up reminder: FOLLOW_UP_DAYS after your last contact (only while waiting for a reply).
+function fixProfEvent_(r) {
+  killEvent_(r.followEventId); r.followEventId = '';
+  if (r.status !== 'Contacted' && r.status !== 'Reminded') return;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.reminder2 || r.reminder1 || r.contactDate || '');
+  if (!m) return;
+  const due = new Date(+m[1], m[2] - 1, +m[3] + FOLLOW_UP_DAYS);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (due < today) return;
+  r.followEventId = makeEvent_('FOLLOW UP: ' + r.name + ' (' + r.institution + ')',
+    Utilities.formatDate(due, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
+    { url: r.url, topic: r.area, email: r.email1 }, [1440 - 540]);   // email 9 AM the day before
+}
+
+function makeEvent_(title, date, r, mins) {
   try {
     const [y, m, day] = date.split('-').map(Number);
     const ev = CalendarApp.getDefaultCalendar().createAllDayEvent(title, new Date(y, m - 1, day), {
@@ -215,7 +253,7 @@ function makeEvent_(title, date, r) {
                     r.notes].filter(Boolean).join('\n')
     });
     ev.removeAllReminders();
-    EMAIL_REMINDERS_MIN.forEach(min => ev.addEmailReminder(min));
+    (mins || EMAIL_REMINDERS_MIN).forEach(min => ev.addEmailReminder(min));
     ev.addPopupReminder(1440 - 540);
     return ev.getId();
   } catch (err) { return ''; }
@@ -236,6 +274,9 @@ function dailyDigest() {
   const lines = [];
 
   rows_('app').forEach(a => {
+    const iv = a.status !== 'Skipped' ? days(a.interview) : null;
+    if (iv !== null && iv >= 0 && iv <= 3)
+      lines.push('INTERVIEW in ' + iv + ' day(s): ' + a.title + ' (' + a.institution + ')');
     if (a.status === 'Submitted' || a.status === 'Skipped') return;
     const d = days(a.deadline);
     if (d !== null && d >= 0 && d <= 3)

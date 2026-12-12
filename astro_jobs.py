@@ -94,15 +94,16 @@ TEMPLATE = r"""<!DOCTYPE html>
 <style>
   :root {
     --bg: #f3f5f9; --panel: #ffffff; --ink: #14213d; --muted: #5b6785;
-    --line: #d9deea; --accent: #2f4cdd; --accent-soft: #e6eaff; --danger: #c0392b;
+    --line: #d9deea; --accent: #2f4cdd; --accent-soft: #e6eaff; --danger: #c0392b; --warn: #b36b00;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0b1020; --panel: #141b33; --ink: #e8ecf8; --muted: #93a0c4;
-      --line: #252f52; --accent: #8fa2ff; --accent-soft: #1d2650; --danger: #ff7b6b;
+      --line: #252f52; --accent: #8fa2ff; --accent-soft: #1d2650; --danger: #ff7b6b; --warn: #f0b429;
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; padding: 28px 22px 60px; background: var(--bg); color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -174,6 +175,40 @@ TEMPLATE = r"""<!DOCTYPE html>
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   .err { color: var(--danger); font-size: .85rem; margin-top: 10px; min-height: 1em; }
   .note { color: var(--muted); font-size: .8rem; margin-top: 36px; text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; min-width: 120px; }
+  .chip b { display: block; font-size: 1.55rem; line-height: 1.15; }
+  .chip span { font-size: .8rem; color: var(--muted); }
+  .chip.hot b { color: var(--danger); }
+  .tsec h2 { margin: 24px 0 10px; font-size: 1.05rem; }
+  .trow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--panel);
+          border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }
+  .trow .grow { flex: 1; min-width: 180px; }
+  .trow a { color: var(--accent); font-size: .85rem; }
+  .badge.warn { background: var(--warn); color: #fff; }
+  .card.u-red { border-left: 5px solid var(--danger); }
+  .card.u-amber { border-left: 5px solid var(--warn); }
+  .card.u-green { border-left: 5px solid #2a7f4f; }
+  .bar { height: 6px; background: var(--line); border-radius: 4px; margin: 6px 0 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #2a7f4f; border-radius: 4px; }
+  details.docs { font-size: .88rem; }
+  details.docs summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+  .docrow { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-weight: 400; margin: 0; }
+  .docrow input { width: auto; }
+  .docrow .rm2 { margin-left: auto; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font-size: 1rem; }
+  .tabrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-top: 18px; border-bottom: 1px solid var(--line); }
+  .tabrow .tabs { margin-top: 0; border-bottom: 0; flex: 1; }
+  .gs { position: relative; margin-bottom: 6px; }
+  .gs input { width: 240px; max-width: 100%; padding: 8px 12px; font-size: .9rem; }
+  #expBtn { margin-bottom: 6px; }
+  #gResults { position: absolute; right: 0; top: calc(100% + 6px); width: min(460px, 92vw); max-height: 60vh; overflow: auto;
+              background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.2); z-index: 20; padding: 6px; }
+  .gh { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 8px 10px 4px; }
+  .gi { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; font-size: .92rem; }
+  .gi small { display: block; color: var(--muted); font-size: .78rem; }
+  .gi:hover, .gi:focus-visible { background: var(--accent-soft); }
+  @keyframes flash { 0%, 65% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .card.flash { animation: flash 2.2s ease-out; }
   select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
@@ -216,19 +251,33 @@ TEMPLATE = r"""<!DOCTYPE html>
         <div class="sub" id="count"></div>
       </div>
     </div>
-    <div class="tools" id="siteTools">
+    <div class="tools" id="siteTools" hidden>
       <input type="search" id="q" placeholder="Filter sites…" aria-label="Filter sites">
       <select class="filter" id="groupFilter" aria-label="Show one section"></select>
       <button class="toggle" id="hideBtn" aria-pressed="false" title="Hide sites you have already checked today">Hide checked</button>
       <button class="primary" id="addBtn">+ Add site</button>
     </div>
   </header>
+  <div class="tabrow">
   <nav class="tabs" role="tablist">
-    <button role="tab" id="t-sites" aria-selected="true">Sites</button>
+    <button role="tab" id="t-today" aria-selected="true">Today</button>
+    <button role="tab" id="t-sites" aria-selected="false">Sites</button>
     <button role="tab" id="t-apps" aria-selected="false">Applications</button>
     <button role="tab" id="t-profs" aria-selected="false">Professors</button>
   </nav>
-  <div id="tab-sites">
+  <div class="gs">
+    <input type="search" id="gSearch" placeholder="Search everything  ( / )" aria-label="Search sites, applications and professors" autocomplete="off">
+    <div id="gResults" hidden></div>
+  </div>
+  <button class="small" id="expBtn">Export</button>
+  </div>
+  <div id="tab-today">
+    <div class="sub" id="todayDate" style="margin:18px 0 8px"></div>
+    <div class="chips" id="chips"></div>
+    <div id="todayBody"></div>
+  </div>
+
+  <div id="tab-sites" hidden>
   <main id="root"></main>
   <p class="empty" id="empty">No site matches that filter.</p>
   <div class="tools" style="justify-content:center; margin-top:36px">
@@ -246,6 +295,8 @@ TEMPLATE = r"""<!DOCTYPE html>
       <button class="primary" id="appAdd">+ Save a position</button>
       <button class="small" id="appConn">Google connection</button>
       <select class="filter" id="appFilter" aria-label="Filter by status"></select>
+      <select class="filter" id="appPri" aria-label="Filter by priority"></select>
+      <select class="filter" id="appSort" aria-label="Sort"><option value="deadline">Sort: deadline</option><option value="priority">Sort: priority</option></select>
       <a class="meta" id="lnkApps" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
       <span class="meta connLabel"></span>
     </div>
@@ -296,6 +347,10 @@ TEMPLATE = r"""<!DOCTYPE html>
     <label for="aLor">Letter of recommendation (LoR)</label>
     <select id="aLor"><option>Not required</option><option>Pending</option><option>Submitted</option></select>
     <div id="lorDateBox" hidden><label for="aLorDate">LoR deadline</label><input id="aLorDate" type="date"></div>
+    <label for="aPri">Priority</label>
+    <select id="aPri"><option>High</option><option selected>Medium</option><option>Low</option></select>
+    <label for="aFund">Funding / stipend (optional)</label><input id="aFund" type="text" maxlength="120" placeholder="e.g. €2,400 / month, fully funded">
+    <label for="aInterview">Interview date (optional)</label><input id="aInterview" type="date">
     <label for="aUrl">Position URL</label><input id="aUrl" type="text" inputmode="url" placeholder="https://…">
     <label for="aLink">Other link, e.g. the job ad (optional)</label><input id="aLink" type="text" inputmode="url" placeholder="https://…">
     <label for="aContact">Contact name (optional)</label><input id="aContact" type="text" maxlength="100">
@@ -321,6 +376,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <label for="pEmail2">Email 2 (optional)</label><input id="pEmail2" type="text" inputmode="email" maxlength="120">
     <label for="pArea">Research area</label><input id="pArea" type="text" maxlength="150">
     <label for="pUrl">URL (profile / group page)</label><input id="pUrl" type="text" inputmode="url" placeholder="https://…">
+    <label for="pApp">Linked application (optional)</label><select id="pApp"></select>
     <label for="pStatus">Status</label>
     <select id="pStatus"><option>Not contacted</option><option>Contacted</option><option>Replied</option><option>Reminder needed</option><option>Reminded</option></select>
     <div id="pContactRow" hidden><label for="pContact">Date first contacted</label><input id="pContact" type="date"></div>
@@ -331,6 +387,43 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div class="err" id="pErr" role="alert"></div>
   </div>
   <div class="actions"><button id="pCancel">Cancel</button><button class="primary" id="pSave">Save</button></div>
+</dialog>
+
+<dialog id="mailDlg" aria-labelledby="mailTitle" style="width:min(640px,94vw)">
+  <h3 id="mailTitle">Email draft</h3>
+  <label for="mTpl">Template</label>
+  <select id="mTpl"><option value="first">First contact</option><option value="follow">Follow-up</option></select>
+  <label for="mTo">To</label><input id="mTo" type="text">
+  <label for="mSub">Subject</label><input id="mSub" type="text">
+  <label for="mBody">Message (you can edit it here before sending)</label>
+  <textarea id="mBody" style="min-height:260px"></textarea>
+  <div class="err" id="mMsg" role="status"></div>
+  <div class="actions" style="flex-wrap:wrap">
+    <button id="mTplEdit">Edit templates</button><button id="mCopySub">Copy subject</button><button id="mCopyBody">Copy message</button>
+    <button class="primary" id="mOpen">Open in email app</button><button id="mClose">Close</button>
+  </div>
+</dialog>
+
+<dialog id="tplDlg" aria-labelledby="tplTitle" style="width:min(640px,94vw)">
+  <h3 id="tplTitle">Email templates</h3>
+  <p class="help">Placeholders: {name} {last} {institution} {country} {area} {date} {myname}. {last} is the surname, {date} is your last contact date.</p>
+  <label for="tMy">Your name</label><input id="tMy" type="text" maxlength="80">
+  <label for="tS1">First contact: subject</label><input id="tS1" type="text">
+  <label for="tB1">First contact: message</label><textarea id="tB1" style="min-height:150px"></textarea>
+  <label for="tS2">Follow-up: subject</label><input id="tS2" type="text">
+  <label for="tB2">Follow-up: message</label><textarea id="tB2" style="min-height:130px"></textarea>
+  <div class="actions"><button id="tReset">Reset to defaults</button><button id="tCancel">Cancel</button><button class="primary" id="tSave">Save</button></div>
+</dialog>
+
+<dialog id="expDlg" aria-labelledby="expTitle">
+  <h3 id="expTitle">Export to a spreadsheet file</h3>
+  <p class="help">CSV files open in Excel, Google Sheets, Numbers and LibreOffice. Each file contains everything in that list.</p>
+  <div style="display:grid;gap:8px;margin-top:12px">
+    <button class="primary" id="exApps">Applications (.csv)</button>
+    <button class="primary" id="exProfs">Professors (.csv)</button>
+    <button class="primary" id="exSites">Sites (.csv)</button>
+  </div>
+  <div class="actions"><button id="expClose">Close</button></div>
 </dialog>
 
 <dialog id="connDlg" aria-labelledby="connTitle">
@@ -561,6 +654,8 @@ document.getElementById("resetBtn").onclick = () => {
 const af = id => document.getElementById(id);
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const daysLeft = d => { const [y, m, da] = d.split("-").map(Number), t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(y, m - 1, da) - t) / 864e5); };
+const FOLLOW_UP_DAYS = 7;
+const urgency = (d, skip) => { if (skip || !d) return ""; const n = daysLeft(d); return n < 0 ? "" : n <= 3 ? " u-red" : n <= 7 ? " u-amber" : " u-green"; };
 const dueText = n => n < 0 ? "Closed" : n === 0 ? "Due today" : n + (n === 1 ? " day left" : " days left");
 const httpify = u => u && !/^https?:\/\//i.test(u) ? "https://" + u : u;
 const okEmail = e => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -596,8 +691,9 @@ function selectOf(values, current, label, onchange, prefix) {
 }
 
 // ---------- tabs ----------
-const TABS = ["sites", "apps", "profs"];
+const TABS = ["today", "sites", "apps", "profs"];
 function showTab(t) {
+  if (t === "today") renderToday();
   for (const n of TABS) { af("tab-" + n).hidden = n !== t; af("t-" + n).setAttribute("aria-selected", n === t); }
   af("siteTools").hidden = t !== "sites";
 }
@@ -606,6 +702,11 @@ TABS.forEach(n => af("t-" + n).onclick = () => showTab(n));
 // ---------- storage + Google link ----------
 const LS = { apps: "astroJobsApps.v1", profs: "astroJobsProfs.v1", url: "astroJobsGoogleUrl.v1" };
 let apps = [], profs = [], gurl = "", sheetUrls = {};
+const SKEY = "astroJobsSettings.v1";
+let settings = {};
+try { settings = JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) {}
+const keepSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {} };
+const saveSetting = (k, v) => { settings[k] = v; keepSettings(); if (gurl) sync({ kind: "settings", action: "set", key: k, value: v }); };
 try {
   apps = JSON.parse(localStorage.getItem(LS.apps) || "[]");
   profs = JSON.parse(localStorage.getItem(LS.profs) || "[]");
@@ -655,22 +756,25 @@ async function sync(payload) {
     const d = await call(gurl, payload ? { payload: JSON.stringify(payload) } : {});
     if (!d || d.error) throw new Error(d && d.error ? d.error : "bad reply");
     apps = d.applications; profs = d.professors; sheetUrls = d.urls || {};
-    const needPush = adoptSites(d);
+    let missing = [];
+    if (d.settings) { missing = Object.keys(settings).filter(k => !(k in d.settings)); Object.assign(settings, d.settings); keepSettings(); }
+    const needPush = adoptSites(d) && !(payload && payload.action === "siteSet");   // never loop on our own upload
     persist(); setConn(); renderAll();
-    if (!(d.schema && d.schema.prof && d.schema.prof.includes("country")))
-      setConn("Your Google script is out of date, so countries cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
+    if (!(d.schema && d.schema.prof && d.schema.prof.includes("appId") && d.schema.app && d.schema.app.includes("docs")))
+      setConn("Your Google script is out of date, so newer fields (country, priority, documents, linked applications…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
     if (needPush) {
       state.dirty = false; save();
       const full = { action: "siteSet", kind: "sites", custom: state.custom, hidden: state.hidden, checked: state.checked || {} };
       if (!(await sync(full))) { state.dirty = true; save(); }
     }
+    if (!payload) for (const k of missing) await sync({ kind: "settings", action: "set", key: k, value: settings[k] });
     return true;
   } catch (e) { setConn(why(e)); return false; }
 }
 // Site list + checked marks follow you across devices through the same Google script.
 function adoptSites(d) {
   const sv = d.sites; if (!sv) return false;
-  let push = !!state.dirty;
+  let push = !!state.dirty || !sv.init;   // a brand-new / empty Google script gets this browser's list, never wipes it
   if (!state.synced) {  // first contact from this browser: merge instead of overwriting
     const id = x => x.url + "|" + x.name, have = new Set(sv.custom.map(id));
     state.custom = sv.custom.concat(state.custom.filter(x => !have.has(id(x))));
@@ -697,27 +801,120 @@ const change = (kind, action, item, fields) => remote(Object.assign({ action, ki
   if (action === "delete") { if (kind === "app") apps = apps.filter(x => x !== item); else profs = profs.filter(x => x !== item); }
   else Object.assign(item, fields);
 });
-const renderAll = () => { renderApps(); renderProfs(); };
+const renderAll = () => { renderApps(); renderProfs(); renderToday(); };
+
+// ---------- Today ----------
+function renderToday() {
+  af("todayDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const isOpen = a => a.status !== "Submitted" && a.status !== "Skipped";
+  const soon = [];
+  for (const a of apps.filter(a => a.status !== "Skipped" && a.interview)) { const n = daysLeft(a.interview); if (n >= 0 && n <= 7) soon.push({ n, kind: "Interview", a, date: a.interview }); }
+  for (const a of apps.filter(isOpen)) {
+    if (a.deadline) { const n = daysLeft(a.deadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "Application", a, date: a.deadline }); }
+    if (a.lorStatus === "Pending" && a.lorDeadline) { const n = daysLeft(a.lorDeadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "LoR", a, date: a.lorDeadline }); }
+  }
+  soon.sort((x, y) => x.n - y.n);
+  const follow = profs.filter(needsFollowUp).sort((a, b) => (sinceContact(b) ?? 999) - (sinceContact(a) ?? 999));
+  const sites = allSites(), left = sites.filter(s => !isChecked(s));
+
+  const chips = af("chips"); chips.innerHTML = "";
+  const chip = (n, label, hot) => { const c = el("div", "chip" + (hot && n ? " hot" : "")); c.append(el("b", "", String(n)), el("span", "", label)); chips.appendChild(c); };
+  chip(apps.filter(isOpen).length, "open applications");
+  chip(soon.length, "due in 7 days", true);
+  chip(apps.filter(a => a.status === "Submitted").length, "submitted");
+  chip(profs.filter(p => p.status && p.status !== "Not contacted").length, "professors contacted");
+  chip(profs.filter(p => p.status === "Replied").length, "replies");
+  chip(follow.length, "need follow-up", true);
+  chip((sites.length - left.length) + "/" + sites.length, "sites checked today");
+
+  const body = af("todayBody"); body.innerHTML = "";
+  const section = (title, count) => { const sec = el("section", "tsec"); sec.appendChild(el("h2", "", title + (count !== undefined ? " (" + count + ")" : ""))); body.appendChild(sec); return sec; };
+  const link = (href, label) => { const a = el("a", "", label); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
+
+  if (soon.length) {
+    const sec = section("Due in the next 7 days", soon.length);
+    for (const x of soon) {
+      const row = el("div", "trow");
+      row.appendChild(el("span", "badge" + (x.n <= 3 ? " soon" : " warn"), dueText(x.n)));
+      const g = el("div", "grow"); g.appendChild(el("b", "", (x.kind === "Application" ? "" : x.kind + ": ") + x.a.title));
+      g.appendChild(el("div", "meta", x.a.institution + " · " + (x.kind === "Interview" ? "Interview " : x.kind + " deadline ") + x.date)); row.appendChild(g);
+      const href = x.a.url || x.a.otherLink; if (href) row.appendChild(link(href, "Open ↗"));
+      sec.appendChild(row);
+    }
+  }
+  if (follow.length) {
+    const sec = section("Professors to follow up", follow.length);
+    for (const p of follow) {
+      const row = el("div", "trow"), n = sinceContact(p);
+      row.appendChild(p.status === "Reminder needed" ? el("span", "badge soon", "Reminder needed") : el("span", "badge warn", n + " days, no reply"));
+      const g = el("div", "grow"); g.appendChild(el("b", "", p.name));
+      g.appendChild(el("div", "meta", [p.institution, p.country].filter(Boolean).join(" · "))); row.appendChild(g);
+      if (p.email1) row.appendChild(link("mailto:" + p.email1, "Email ✉"));
+      sec.appendChild(row);
+    }
+  }
+  const sec = section("Sites");
+  const row = el("div", "trow");
+  if (left.length) {
+    row.appendChild(el("span", "grow", left.length + " of " + sites.length + " sites still to check today."));
+    const b = el("button", "small", "Show unchecked sites");
+    b.onclick = () => { hideChecked = true; af("hideBtn").setAttribute("aria-pressed", "true"); showTab("sites"); render(); };
+    row.appendChild(b);
+  } else row.appendChild(el("span", "grow", "All sites checked today ✓"));
+  sec.appendChild(row);
+  if (!soon.length && !follow.length && !left.length) body.insertBefore(el("p", "meta", "You’re all caught up for today. 🎉"), body.firstChild);
+  else if (!soon.length && !follow.length) body.insertBefore(el("p", "meta", "Nothing urgent: no deadlines in the next 7 days and no follow-ups due."), body.firstChild);
+}
 
 // ---------- applications ----------
 const STATUSES = ["Interested", "Preparing", "Submitted", "Skipped"], LOR = ["Not required", "Pending", "Submitted"];
-let appStatus = "";
+let appStatus = "", appPri = "", appSort = "deadline";
+const PRI = ["High", "Medium", "Low"];
+const DEFAULT_DOCS = ["CV", "Statement of purpose", "Research proposal", "Transcripts", "English test", "References", "Passport copy", "Portal account"];
+const getDocs = a => { try { const d = JSON.parse(a.docs || ""); if (Array.isArray(d) && d.length) return d; } catch (e) {} return DEFAULT_DOCS.map(n => ({ n, d: 0 })); };
+const openDocs = new Set();
+function docsBlock(a) {
+  const list = getDocs(a), got = list.filter(x => x.d).length;
+  const det = el("details", "docs"); if (openDocs.has(a.id)) det.open = true;
+  det.ontoggle = () => { if (det.open) openDocs.add(a.id); else openDocs.delete(a.id); };
+  const bar = el("div", "bar"), fill = el("i"); fill.style.width = (list.length ? got * 100 / list.length : 0) + "%"; bar.appendChild(fill);
+  det.append(el("summary", "", "Documents " + got + "/" + list.length), bar);
+  const save = nl => change("app", "update", a, { docs: JSON.stringify(nl) });
+  list.forEach((x, i) => {
+    const row = el("label", "docrow"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!x.d;
+    cb.onchange = () => save(list.map((y, j) => j === i ? { n: y.n, d: cb.checked ? 1 : 0 } : y));
+    const rm = el("button", "rm2", "×"); rm.type = "button"; rm.title = "Remove this item";
+    rm.onclick = e => { e.preventDefault(); save(list.filter((_, j) => j !== i)); };
+    row.append(cb, el("span", "", x.n), rm); det.appendChild(row);
+  });
+  const add = el("button", "small", "+ Add item");
+  add.onclick = () => { const n = (prompt("Document or task name:") || "").trim(); if (n) save(list.concat([{ n, d: 0 }])); };
+  det.appendChild(add); return det;
+}
+af("appPri").onchange = e => { appPri = e.target.value; renderApps(); };
+af("appSort").onchange = e => { appSort = e.target.value; renderApps(); };
 af("appFilter").onchange = e => { appStatus = e.target.value; renderApps(); };
 function renderApps() {
   const list = af("appList"); list.innerHTML = "";
   const done = a => a.status === "Submitted" || a.status === "Skipped";
   const counts = {}; apps.forEach(a => { const st = a.status || "Interested"; counts[st] = (counts[st] || 0) + 1; });
   appStatus = fillSelect(af("appFilter"), "All statuses (" + apps.length + ")", STATUSES.map(st => [st, st + " (" + (counts[st] || 0) + ")"]), appStatus);
-  const sorted = apps.filter(a => !appStatus || (a.status || "Interested") === appStatus).sort((a, b) => done(a) - done(b) || (a.deadline || "").localeCompare(b.deadline || ""));
+  const pc = {}; apps.forEach(a => { const q = a.priority || "Medium"; pc[q] = (pc[q] || 0) + 1; });
+  appPri = fillSelect(af("appPri"), "All priorities", PRI.map(q => [q, q + " (" + (pc[q] || 0) + ")"]), appPri);
+  const pr = a => PRI.indexOf(a.priority || "Medium");
+  const sorted = apps.filter(a => (!appStatus || (a.status || "Interested") === appStatus) && (!appPri || (a.priority || "Medium") === appPri))
+    .sort((a, b) => done(a) - done(b) || (appSort === "priority" ? pr(a) - pr(b) : 0) || (a.deadline || "").localeCompare(b.deadline || ""));
   if (!sorted.length) list.appendChild(el("p", "meta", apps.length ? "No positions with that status." : "No saved positions yet. Click “+ Save a position” when you find one."));
   for (const a of sorted) {
-    const card = el("div", "card" + (done(a) ? " done" : ""));
+    const card = el("div", "card" + (done(a) ? " done" : "") + urgency(a.deadline, done(a)));
+    card.dataset.id = a.id;
     const main = a.url || a.otherLink, h = el("h3"), t = el(main ? "a" : "span", "", a.title);
     if (main) { t.href = main; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
     card.appendChild(el("div", "meta", [a.institution, a.topic].filter(Boolean).join("  ·  ")));
     const dl = daysLeft(a.deadline), r1 = el("div", "row");
-    r1.append(el("span", "badge" + (dl >= 0 && dl <= 3 && !done(a) ? " soon" : ""), dueText(dl)), el("span", "meta", "Deadline " + a.deadline));
+    r1.append(el("span", "badge" + (dl >= 0 && dl <= 3 && !done(a) ? " soon" : ""), dueText(dl)), el("span", "meta", "Deadline " + a.deadline),
+      el("span", "badge" + ({ High: " soon", Medium: " warn" }[a.priority || "Medium"] || ""), "Priority: " + (a.priority || "Medium")));
     card.appendChild(r1);
     if (a.lorStatus === "Submitted") card.appendChild(el("div", "meta", "LoR: submitted ✓"));
     if (a.lorStatus === "Pending") {
@@ -735,9 +932,15 @@ function renderApps() {
       card.appendChild(c);
     }
     if (a.notes) card.appendChild(el("div", "meta", a.notes));
+    const lp = profs.filter(x => x.appId === a.id);
+    if (lp.length) card.appendChild(el("div", "meta", "Professor: " + lp.map(x => x.name).join(", ")));
+    if (a.funding) card.appendChild(el("div", "meta", "Funding: " + a.funding));
+    if (a.interview) { const n = daysLeft(a.interview); card.appendChild(el("div", "meta", "Interview: " + a.interview + (n >= 0 ? " · " + dueText(n) : " (past)"))); }
+    card.appendChild(docsBlock(a));
     const r2 = el("div", "row");
     r2.append(selectOf(STATUSES, a.status || "Interested", "Status", v => change("app", "update", a, { status: v })),
               selectOf(LOR, a.lorStatus || "Not required", "Letter of recommendation", v => change("app", "update", a, { lorStatus: v }), "LoR: "),
+              selectOf(PRI, a.priority || "Medium", "Priority", v => change("app", "update", a, { priority: v }), "Priority: "),
               el("span", "spacer"));
     for (const [href, label] of [[a.url, "Open page ↗"], [a.otherLink, "Ad link ↗"]]) {
       if (!href) continue;
@@ -753,8 +956,8 @@ let appEditing = null;
 const lorToggle = () => { af("lorDateBox").hidden = af("aLor").value !== "Pending"; };
 af("aLor").onchange = lorToggle;
 af("appAdd").onclick = () => {
-  for (const id of ["aTitle", "aInst", "aTopic", "aDead", "aUrl", "aLink", "aContact", "aEmail", "aNotes", "aLorDate"]) af(id).value = "";
-  af("aLor").value = "Not required"; lorToggle(); af("aDead").min = todayStr();
+  for (const id of ["aTitle", "aInst", "aTopic", "aDead", "aUrl", "aLink", "aContact", "aEmail", "aNotes", "aLorDate", "aFund", "aInterview"]) af(id).value = "";
+  af("aLor").value = "Not required"; lorToggle(); af("aPri").value = "Medium"; af("aDead").min = todayStr();
   appEditing = null; af("appTitle").textContent = "Save a position"; af("aErr").textContent = "";
   af("appDlg").showModal(); af("aTitle").focus();
 };
@@ -762,9 +965,9 @@ af("aCancel").onclick = () => af("appDlg").close();
 function editApp(a) {
   appEditing = a; af("appTitle").textContent = "Edit position"; af("aErr").textContent = "";
   const map = { aTitle: "title", aInst: "institution", aTopic: "topic", aDead: "deadline", aUrl: "url", aLink: "otherLink",
-                aContact: "contact", aEmail: "email", aNotes: "notes", aLorDate: "lorDeadline" };
+                aContact: "contact", aEmail: "email", aNotes: "notes", aLorDate: "lorDeadline", aFund: "funding", aInterview: "interview" };
   for (const [id, f] of Object.entries(map)) af(id).value = a[f] || "";
-  af("aDead").removeAttribute("min"); af("aLor").value = a.lorStatus || "Not required"; lorToggle();
+  af("aDead").removeAttribute("min"); af("aLor").value = a.lorStatus || "Not required"; lorToggle(); af("aPri").value = a.priority || "Medium";
   af("appDlg").showModal();
 }
 af("aSave").onclick = async () => {
@@ -781,9 +984,10 @@ af("aSave").onclick = async () => {
   if (likely && !confirm("This looks like “" + likely.title + "” at " + likely.institution + " (deadline " + likely.deadline + "), which you already saved. Save it anyway?")) return;
   const lor = af("aLor").value;
   const rec = { title: v("aTitle"), institution: v("aInst"), topic: v("aTopic"), deadline: af("aDead").value, url, otherLink,
-                contact: v("aContact"), email, notes: v("aNotes"), lorStatus: lor, lorDeadline: lor === "Pending" ? af("aLorDate").value : "" };
+                contact: v("aContact"), email, notes: v("aNotes"), lorStatus: lor, lorDeadline: lor === "Pending" ? af("aLorDate").value : "",
+                priority: af("aPri").value, funding: v("aFund"), interview: af("aInterview").value };
   af("aSave").disabled = true; af("aSave").textContent = "Saving…";
-  if (appEditing) await change("app", "update", appEditing, rec); else await addItem("app", Object.assign({ status: "Interested" }, rec));
+  if (appEditing) await change("app", "update", appEditing, rec); else await addItem("app", Object.assign({ status: "Interested", docs: JSON.stringify(DEFAULT_DOCS.map(n => ({ n, d: 0 }))) }, rec));
   af("aSave").disabled = false; af("aSave").textContent = "Save"; af("appDlg").close();
 };
 
@@ -806,7 +1010,18 @@ function fillCountry(selected) {
 }
 af("pCountry").onchange = () => { const o = af("pCountry").value === OTHER; af("pNewCountryBox").hidden = !o; if (o) af("pNewCountry").focus(); };
 const PRANK = { "Reminder needed": 0, "Contacted": 1, "Reminded": 1, "Not contacted": 2, "Replied": 3 };
+const addDays = (d, n) => { const [y, m, da] = d.split("-").map(Number); return new Date(y, m - 1, da + n).toLocaleDateString("en-CA"); };
+function fillApps(sel) {
+  const s = af("pApp"); s.innerHTML = "";
+  const none = el("option", "", "None"); none.value = ""; s.appendChild(none);
+  apps.slice().sort((a, b) => a.title.localeCompare(b.title)).forEach(a => { const o = el("option", "", a.title + " (" + a.institution + ")"); o.value = a.id; s.appendChild(o); });
+  s.value = apps.some(a => a.id === sel) ? sel : "";
+}
 const lastContact = p => p.reminder2 || p.reminder1 || p.contactDate || "";
+const sinceContact = p => lastContact(p) ? -daysLeft(lastContact(p)) : null;
+const needsFollowUp = p => p.status === "Reminder needed" ||
+  ((p.status === "Contacted" || p.status === "Reminded") && sinceContact(p) !== null && sinceContact(p) >= FOLLOW_UP_DAYS);
+const profUrgency = p => p.status === "Reminder needed" ? " u-red" : needsFollowUp(p) ? " u-amber" : "";
 function renderProfs() {
   const list = af("profList"); list.innerHTML = "";
   const noCountry = p => !(p.country || "").trim();
@@ -821,7 +1036,8 @@ function renderProfs() {
   const sorted = visible.sort((a, b) => (PRANK[a.status] ?? 2) - (PRANK[b.status] ?? 2) || lastContact(a).localeCompare(lastContact(b)) || a.name.localeCompare(b.name));
   if (!sorted.length) list.appendChild(el("p", "meta", profs.length ? "No professors match these filters." : "No professors yet. Click “+ Add professor”."));
   for (const p of sorted) {
-    const card = el("div", "card" + (p.status === "Replied" ? " done" : ""));
+    const card = el("div", "card" + (p.status === "Replied" ? " done" : "") + profUrgency(p));
+    card.dataset.id = p.id;
     const h = el("h3"), t = el(p.url ? "a" : "span", "", p.name);
     if (p.url) { t.href = p.url; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
@@ -832,10 +1048,13 @@ function renderProfs() {
       emails.forEach((e, i) => { if (i) c.append("  ·  "); const m = el("a", "", e); m.href = "mailto:" + e; c.appendChild(m); });
       card.appendChild(c);
     }
+    const la = apps.find(x => x.id === p.appId);
+    if (la) card.appendChild(el("div", "meta", "Position: " + la.title + " (" + la.institution + ")"));
     const tl = [];
     if (p.contactDate) tl.push("Contacted " + p.contactDate);
     if (p.reminder1) tl.push("Reminder 1: " + p.reminder1);
     if (p.reminder2) tl.push("Reminder 2: " + p.reminder2);
+    if ((p.status === "Contacted" || p.status === "Reminded") && lastContact(p)) tl.push("Follow-up due " + addDays(lastContact(p), FOLLOW_UP_DAYS));
     if (tl.length) card.appendChild(el("div", "meta", tl.join("  ·  ")));
     const r1 = el("div", "row"), since = lastContact(p) ? -daysLeft(lastContact(p)) : null;
     if (p.status === "Reminder needed") r1.appendChild(el("span", "badge soon", "Reminder needed"));
@@ -844,6 +1063,7 @@ function renderProfs() {
     if (r1.children.length) card.appendChild(r1);
     const r2 = el("div", "row");
     r2.append(selectOf(PSTAT, p.status || "Not contacted", "Status", v => profStatus(p, v)), el("span", "spacer"));
+    const mb = el("button", "small", "✉ Draft email"); mb.onclick = () => openMail(p); r2.appendChild(mb);
     const edt = el("button", "small", "Edit"); edt.onclick = () => openProf(p);
     const del = el("button", "small", "Delete");
     del.onclick = () => { if (confirm('Delete "' + p.name + '" from your list?')) change("prof", "delete", p); };
@@ -873,7 +1093,7 @@ af("pStatus").onchange = () => {
 function openProf(p, forceStatus) {
   profEditing = p || null; af("profTitle").textContent = p ? "Edit professor" : "Add a professor"; af("pErr").textContent = "";
   for (const [id, f] of Object.entries(PF)) af(id).value = p ? (p[f] || "") : "";
-  fillCountry(p ? p.country : ""); af("pNewCountry").value = "";
+  fillCountry(p ? p.country : ""); af("pNewCountry").value = ""; fillApps(p ? p.appId : "");
   af("pStatus").value = p ? (p.status || "Not contacted") : "Not contacted"; profRows();
   if (forceStatus) { af("pStatus").value = forceStatus; af("pStatus").onchange(); }
   af("profDlg").showModal(); af("pName").focus();
@@ -887,7 +1107,7 @@ af("pSave").onclick = async () => {
   if (!okEmail(v("pEmail1")) || !okEmail(v("pEmail2"))) return err("An email address doesn’t look right (or leave it blank).");
   const rec = { name: v("pName"), institution: v("pInst"), email1: v("pEmail1"), email2: v("pEmail2"), area: v("pArea"),
                 url: httpify(v("pUrl")), status: af("pStatus").value, contactDate: af("pContact").value,
-                reminder1: af("pRem1").value, reminder2: af("pRem2").value };
+                reminder1: af("pRem1").value, reminder2: af("pRem2").value, appId: af("pApp").value };
   let country = af("pCountry").value === OTHER ? v("pNewCountry") : af("pCountry").value;
   if (af("pCountry").value === OTHER && !country) return err("Type the country name, or choose “Not set”.");
   const known = groups(profs, "country").find(c => key(c.label) === key(country));
@@ -901,6 +1121,118 @@ af("pSave").onclick = async () => {
   if (profEditing) await change("prof", "update", profEditing, rec); else await addItem("prof", rec);
   af("pSave").disabled = false; af("pSave").textContent = "Save"; af("profDlg").close();
 };
+
+// ---------- email drafts ----------
+const DEFAULT_TPL = {
+  myname: "",
+  s1: "Prospective PhD student interested in {area}",
+  b1: "Dear Professor {last},\n\nI hope this message finds you well. My name is {myname}, and I am writing to ask whether you have openings for PhD students in your group at {institution}. I am particularly interested in {area}, and I would be glad to share my CV and research background.\n\nThank you very much for your time and consideration.\n\nBest regards,\n{myname}",
+  s2: "Re: Prospective PhD student interested in {area}",
+  b2: "Dear Professor {last},\n\nI am following up on my earlier email (sent {date}) about possible PhD opportunities in your group at {institution}. I understand how busy you must be, and I would be grateful for even a brief reply.\n\nThank you again for your time.\n\nBest regards,\n{myname}"
+};
+const getTpl = () => Object.assign({}, DEFAULT_TPL, settings.templates || {});
+const lastName = n => (n || "").replace(/^(prof\.?|professor|dr\.?)\s+/i, "").trim().split(/\s+/).pop();
+const fillTpl = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => ({ name: p.name, last: lastName(p.name), institution: p.institution, country: p.country || "",
+  area: p.area || "your area of research", date: lastContact(p) || "earlier", myname: getTpl().myname || "[Your name]" })[k] ?? "{" + k + "}");
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch (e) {
+    const ta = el("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (_) {} ta.remove(); return ok;
+  }
+}
+let mailProf = null;
+function draft() {
+  const t = getTpl(), k = af("mTpl").value === "first" ? ["s1", "b1"] : ["s2", "b2"];
+  af("mSub").value = fillTpl(t[k[0]], mailProf); af("mBody").value = fillTpl(t[k[1]], mailProf);
+}
+function openMail(p) {
+  mailProf = p; af("mTpl").value = (!p.status || p.status === "Not contacted") ? "first" : "follow";
+  af("mTo").value = p.email1 || p.email2 || ""; af("mMsg").textContent = ""; draft(); af("mailDlg").showModal();
+}
+function afterSend() {
+  const p = mailProf, t = todayStr();
+  if (!p.status || p.status === "Not contacted") {
+    if (confirm("Mark " + p.name + " as Contacted today?")) change("prof", "update", p, { status: "Contacted", contactDate: t });
+  } else if (af("mTpl").value === "follow" && p.status !== "Replied") {
+    if (confirm("Log today as a reminder to " + p.name + "?")) change("prof", "update", p, Object.assign({ status: "Reminded" }, p.reminder1 ? { reminder2: t } : { reminder1: t }));
+  }
+}
+af("mTpl").onchange = draft;
+af("mClose").onclick = () => af("mailDlg").close();
+af("mCopySub").onclick = async () => { af("mMsg").textContent = (await copyText(af("mSub").value)) ? "Subject copied." : "Copy failed: select the text and press Ctrl+C."; };
+af("mCopyBody").onclick = async () => { const ok = await copyText(af("mBody").value); af("mMsg").textContent = ok ? "Message copied." : "Copy failed: select the text and press Ctrl+C."; if (ok) setTimeout(afterSend, 300); };
+af("mOpen").onclick = () => {
+  const url = "mailto:" + af("mTo").value.trim() + "?subject=" + encodeURIComponent(af("mSub").value) + "&body=" + encodeURIComponent(af("mBody").value);
+  if (url.length > 1900) { af("mMsg").textContent = "Too long for an email app link. Use “Copy message” and paste it into your email."; return; }
+  location.href = url; setTimeout(afterSend, 600);
+};
+const TPLF = { tMy: "myname", tS1: "s1", tB1: "b1", tS2: "s2", tB2: "b2" };
+af("mTplEdit").onclick = () => { const t = getTpl(); for (const [id, k] of Object.entries(TPLF)) af(id).value = t[k]; af("tplDlg").showModal(); };
+af("tCancel").onclick = () => af("tplDlg").close();
+af("tReset").onclick = () => { for (const [id, k] of Object.entries(TPLF)) af(id).value = DEFAULT_TPL[k]; };
+af("tSave").onclick = () => {
+  const t = {}; for (const [id, k] of Object.entries(TPLF)) t[k] = af(id).value;
+  saveSetting("templates", t); af("tplDlg").close(); if (mailProf) draft();
+};
+
+// ---------- search everything ----------
+function jump(tab, id) {
+  if (tab === "apps") { appStatus = ""; appPri = ""; renderApps(); } else { profCountry = ""; profInst = ""; renderProfs(); }
+  showTab(tab); af("gResults").hidden = true;
+  const card = document.querySelector("#" + (tab === "apps" ? "appList" : "profList") + ' [data-id="' + CSS.escape(id) + '"]');
+  if (card) { card.scrollIntoView({ block: "center", behavior: "smooth" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 2300); }
+}
+function runSearch() {
+  const terms = af("gSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean), box = af("gResults");
+  box.innerHTML = ""; if (!terms.length) { box.hidden = true; return; }
+  const hit = (...v) => { const h = v.join(" ").toLowerCase(); return terms.every(t => h.includes(t)); };
+  const groupsOut = [
+    ["Sites", allSites().filter(s => hit(s.name, s.host, s.cat)).map(s => ({ label: s.name, sub: s.cat + " · opens in a new tab", go: () => window.open(s.url, "_blank", "noopener") }))],
+    ["Applications", apps.filter(a => hit(a.title, a.institution, a.topic, a.notes, a.funding, a.contact, a.email, a.status)).map(a => ({ label: a.title, sub: a.institution + " · " + (a.status || "Interested") + " · deadline " + a.deadline, go: () => jump("apps", a.id) }))],
+    ["Professors", profs.filter(p => hit(p.name, p.institution, p.area, p.country, p.email1, p.email2, p.status)).map(p => ({ label: p.name, sub: [p.institution, p.country, p.status].filter(Boolean).join(" · "), go: () => jump("profs", p.id) }))]
+  ];
+  let total = 0;
+  for (const [title, items] of groupsOut) {
+    if (!items.length) continue; total += items.length;
+    box.appendChild(el("div", "gh", title + " (" + items.length + ")"));
+    for (const it of items.slice(0, 6)) { const b = el("button", "gi", it.label); b.type = "button"; b.appendChild(el("small", "", it.sub)); b.onclick = it.go; box.appendChild(b); }
+    if (items.length > 6) box.appendChild(el("div", "meta", "…and " + (items.length - 6) + " more. Add more words to narrow the search."));
+  }
+  if (!total) box.appendChild(el("div", "meta", "No matches."));
+  box.hidden = false;
+}
+af("gSearch").oninput = runSearch; af("gSearch").onfocus = runSearch;
+af("gSearch").onkeydown = e => {
+  if (e.key === "Escape") { af("gSearch").value = ""; af("gResults").hidden = true; af("gSearch").blur(); }
+  if (e.key === "Enter") { const first = af("gResults").querySelector(".gi"); if (first) first.click(); }
+};
+document.addEventListener("click", e => { if (!e.target.closest(".gs")) af("gResults").hidden = true; });
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); af("gSearch").focus(); }
+});
+
+// ---------- export ----------
+function csvCell(v) { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }
+function downloadCsv(name, header, rows) {
+  const text = "\ufeff" + [header].concat(rows).map(r => r.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = name + "-" + todayStr() + ".csv";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+af("expBtn").onclick = () => af("expDlg").showModal();
+af("expClose").onclick = () => af("expDlg").close();
+af("exApps").onclick = () => downloadCsv("applications",
+  ["Title", "Institution", "Topic", "Deadline", "Priority", "Status", "LoR", "LoR deadline", "Interview", "Funding", "Documents done", "URL", "Other link", "Contact", "Email", "Notes"],
+  apps.slice().sort((a, b) => (a.deadline || "").localeCompare(b.deadline || "")).map(a => { const d = getDocs(a);
+    return [a.title, a.institution, a.topic, a.deadline, a.priority || "Medium", a.status || "Interested", a.lorStatus || "Not required", a.lorDeadline, a.interview, a.funding,
+            d.filter(x => x.d).length + "/" + d.length, a.url, a.otherLink, a.contact, a.email, a.notes]; }));
+af("exProfs").onclick = () => downloadCsv("professors",
+  ["Name", "Institution", "Country", "Area", "Email 1", "Email 2", "URL", "Status", "Contacted", "Reminder 1", "Reminder 2", "Follow-up due", "Linked application"],
+  profs.slice().sort((a, b) => (a.country || "").localeCompare(b.country || "") || a.institution.localeCompare(b.institution) || a.name.localeCompare(b.name)).map(p => {
+    const la = apps.find(x => x.id === p.appId), fu = (p.status === "Contacted" || p.status === "Reminded") && lastContact(p) ? addDays(lastContact(p), FOLLOW_UP_DAYS) : "";
+    return [p.name, p.institution, p.country, p.area, p.email1, p.email2, p.url, p.status, p.contactDate, p.reminder1, p.reminder2, fu, la ? la.title : ""]; }));
+af("exSites").onclick = () => downloadCsv("sites", ["Section", "Name", "URL"], allSites().map(s => [s.cat, s.name, s.url]));
 
 // ---------- Google connection dialog ----------
 const gmsg = (m, color) => { af("gMsg").style.color = color || "var(--muted)"; af("gMsg").textContent = m; };
@@ -937,6 +1269,7 @@ af("gSave").onclick = async () => {
 render();
 renderAll();
 setConn();
+showTab("today");
 if (gurl) sync();
 </script>
 </body>
