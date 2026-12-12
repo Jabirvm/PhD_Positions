@@ -27,6 +27,9 @@
  *    the LoR Submitted / Not required.
  *  - Your Sites tab (added/removed sites, edited links, "checked today" marks)
  *    is saved here too, so it is the same on every device.
+ *  - A Monday morning summary email: the next 14 days, applications waiting for
+ *    an outcome, offers, and professors who have not replied. (Run setup again
+ *    once to install this weekly trigger.)
  *  - A daily email at about 8 AM listing: applications or LoRs due within
  *    3 days, professors marked "Reminder needed", and professors who have not
  *    replied FOLLOW_UP_DAYS days after your last contact.
@@ -42,22 +45,25 @@ const EMAIL_REMINDERS_MIN = [3 * 1440 - 540, 1440 - 540]; // 9 AM, 3 days & 1 da
 
 // changing any of these on an application re-creates its calendar events
 const EVENT_FIELDS = ['title', 'institution', 'topic', 'deadline', 'url', 'otherLink', 'contact', 'email',
-                      'notes', 'status', 'lorStatus', 'lorDeadline', 'interview'];
+                      'notes', 'status', 'lorStatus', 'lorDeadline', 'interview', 'archived'];
 
 // changing any of these on a professor re-creates the follow-up calendar event
-const PROF_EVENT_FIELDS = ['name', 'institution', 'status', 'contactDate', 'reminder1', 'reminder2'];
+const PROF_EVENT_FIELDS = ['name', 'institution', 'status', 'contactDate', 'reminder1', 'reminder2', 'archived'];
+
+// statuses after which an application no longer has deadline pressure
+const CLOSED = ['Submitted', 'Interview', 'Offer', 'Waitlisted', 'Rejected', 'Skipped'];
 
 const CFG = {
   app: {
     prop: 'APP_SHEET_ID', title: 'Astro - Applications', tab: 'Applications',
     head: ['id', 'title', 'institution', 'topic', 'deadline', 'url', 'contact', 'email',
            'otherLink', 'notes', 'status', 'lorStatus', 'lorDeadline', 'eventId', 'lorEventId',
-           'priority', 'funding', 'interview', 'docs', 'interviewEventId']
+           'priority', 'funding', 'interview', 'docs', 'interviewEventId', 'archived']
   },
   prof: {
     prop: 'PROF_SHEET_ID', title: 'Astro - Professors', tab: 'Professors',
     head: ['id', 'name', 'institution', 'email1', 'email2', 'area', 'url',
-           'status', 'contactDate', 'reminder1', 'reminder2', 'country', 'appId', 'followEventId']
+           'status', 'contactDate', 'reminder1', 'reminder2', 'country', 'appId', 'followEventId', 'log', 'archived']
   }
 };
 
@@ -66,12 +72,13 @@ function setup() {
   sheet_('app');
   sheet_('prof');
   ScriptApp.getProjectTriggers()
-    .filter(t => t.getHandlerFunction() === 'dailyDigest')
+    .filter(t => ['dailyDigest', 'weeklySummary'].includes(t.getHandlerFunction()))
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailyDigest').timeBased().everyDays(1).atHour(DIGEST_HOUR).create();
+  ScriptApp.newTrigger('weeklySummary').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(DIGEST_HOUR).create();
   Logger.log('Applications sheet: ' + book_('app').getUrl());
   Logger.log('Professors sheet:   ' + book_('prof').getUrl());
-  Logger.log('Daily reminder email scheduled for about ' + DIGEST_HOUR + ':00.');
+  Logger.log('Daily reminder email scheduled for about ' + DIGEST_HOUR + ':00, weekly summary on Mondays.');
 }
 
 /* ---------- spreadsheets ---------- */
@@ -200,6 +207,15 @@ function write_(d) {
   if (i < 0) return;
   const row = i + 2;
 
+  if (d.action === 'logAdd' || d.action === 'logDel') {          // professor conversation log
+    let log = [];
+    try { log = JSON.parse(obj_(kind, sh, row).log || '[]'); } catch (e) { log = []; }
+    if (d.action === 'logAdd') log.push({ d: String(d.entry.d), t: String(d.entry.t).slice(0, 300) });
+    else log.splice(d.i, 1);
+    sh.getRange(row, cfg.head.indexOf('log') + 1).setValue(JSON.stringify(log));
+    return;
+  }
+
   if (d.action === 'delete') {
     const r = obj_(kind, sh, row);
     [r.eventId, r.lorEventId, r.interviewEventId, r.followEventId].forEach(id => killEvent_(id));
@@ -221,19 +237,19 @@ function write_(d) {
 function fixEvents_(r) {
   killEvent_(r.eventId); killEvent_(r.lorEventId); killEvent_(r.interviewEventId);
   r.eventId = ''; r.lorEventId = ''; r.interviewEventId = '';
-  const open = r.status !== 'Submitted' && r.status !== 'Skipped';
+  const open = !CLOSED.includes(r.status) && !r.archived;
   if (open && r.deadline)
     r.eventId = makeEvent_('DEADLINE: ' + r.title + ' (' + r.institution + ')', r.deadline, r);
   if (open && r.lorStatus === 'Pending' && r.lorDeadline)
     r.lorEventId = makeEvent_('LoR DUE: ' + r.title + ' (' + r.institution + ')', r.lorDeadline, r);
-  if (r.status !== 'Skipped' && r.interview)
+  if (!r.archived && r.status !== 'Skipped' && r.status !== 'Rejected' && r.interview)
     r.interviewEventId = makeEvent_('INTERVIEW: ' + r.title + ' (' + r.institution + ')', r.interview, r);
 }
 
 // Follow-up reminder: FOLLOW_UP_DAYS after your last contact (only while waiting for a reply).
 function fixProfEvent_(r) {
   killEvent_(r.followEventId); r.followEventId = '';
-  if (r.status !== 'Contacted' && r.status !== 'Reminded') return;
+  if (r.archived || (r.status !== 'Contacted' && r.status !== 'Reminded')) return;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.reminder2 || r.reminder1 || r.contactDate || '');
   if (!m) return;
   const due = new Date(+m[1], m[2] - 1, +m[3] + FOLLOW_UP_DAYS);
@@ -274,10 +290,11 @@ function dailyDigest() {
   const lines = [];
 
   rows_('app').forEach(a => {
-    const iv = a.status !== 'Skipped' ? days(a.interview) : null;
+    if (a.archived) return;
+    const iv = !['Skipped', 'Rejected'].includes(a.status) ? days(a.interview) : null;
     if (iv !== null && iv >= 0 && iv <= 3)
       lines.push('INTERVIEW in ' + iv + ' day(s): ' + a.title + ' (' + a.institution + ')');
-    if (a.status === 'Submitted' || a.status === 'Skipped') return;
+    if (CLOSED.includes(a.status)) return;
     const d = days(a.deadline);
     if (d !== null && d >= 0 && d <= 3)
       lines.push('APPLICATION due in ' + d + ' day(s): ' + a.title + ' (' + a.institution + ') ' + (a.url || ''));
@@ -287,7 +304,7 @@ function dailyDigest() {
   });
 
   rows_('prof').forEach(p => {
-    if (p.status === 'Replied' || p.status === 'Not contacted') return;
+    if (p.archived || p.status === 'Replied' || p.status === 'Not contacted') return;
     const who = p.name + ' (' + p.institution + ') ' + (p.email1 || '');
     if (p.status === 'Reminder needed') { lines.push('SEND A REMINDER to ' + who); return; }
     const last = p.reminder2 || p.reminder1 || p.contactDate;
@@ -300,4 +317,41 @@ function dailyDigest() {
     MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
       'Astro jobs: ' + lines.length + ' thing(s) need attention', lines.join('\n'));
   }
+}
+
+/* ---------- Monday summary email ---------- */
+function weeklySummary() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = s => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    return m ? Math.round((new Date(+m[1], m[2] - 1, +m[3]) - today) / 864e5) : null;
+  };
+  const apps = rows_('app').filter(a => !a.archived), profs = rows_('prof').filter(p => !p.archived);
+  const within = (s, n) => { const d = days(s); return d !== null && d >= 0 && d <= n ? d : null; };
+  const out = [];
+  const section = (title, rows) => { out.push('', title + ' (' + rows.length + ')'); rows.length ? rows.forEach(r => out.push('  - ' + r)) : out.push('  none'); };
+
+  section('DEADLINES IN THE NEXT 14 DAYS', apps.filter(a => !CLOSED.includes(a.status))
+    .map(a => ({ a, d: within(a.deadline, 14) })).filter(x => x.d !== null).sort((x, y) => x.d - y.d)
+    .map(x => x.a.title + ' (' + x.a.institution + '): ' + x.a.deadline + ', ' + x.d + ' day(s)' + (x.a.priority === 'High' ? ' [HIGH]' : '')));
+  section('LoR DUE IN THE NEXT 14 DAYS', apps.filter(a => !CLOSED.includes(a.status) && a.lorStatus === 'Pending')
+    .map(a => ({ a, d: within(a.lorDeadline, 14) })).filter(x => x.d !== null).sort((x, y) => x.d - y.d)
+    .map(x => x.a.title + ' (' + x.a.institution + '): ' + x.a.lorDeadline));
+  section('INTERVIEWS IN THE NEXT 14 DAYS', apps.filter(a => !['Skipped', 'Rejected'].includes(a.status))
+    .map(a => ({ a, d: within(a.interview, 14) })).filter(x => x.d !== null).sort((x, y) => x.d - y.d)
+    .map(x => x.a.title + ' (' + x.a.institution + '): ' + x.a.interview));
+  section('WAITING FOR AN OUTCOME', apps.filter(a => ['Submitted', 'Interview', 'Waitlisted'].includes(a.status))
+    .map(a => a.title + ' (' + a.institution + '): ' + a.status));
+  section('OFFERS', apps.filter(a => a.status === 'Offer').map(a => a.title + ' (' + a.institution + ')'));
+  section('PROFESSORS TO CHASE', profs.filter(p => {
+    if (p.status === 'Reminder needed') return true;
+    const last = p.reminder2 || p.reminder1 || p.contactDate, d = days(last);
+    return (p.status === 'Contacted' || p.status === 'Reminded') && d !== null && -d >= FOLLOW_UP_DAYS;
+  }).map(p => p.name + ' (' + p.institution + '): ' + p.status + ', ' + (p.email1 || 'no email saved')));
+
+  const count = st => apps.filter(a => a.status === st).length;
+  out.unshift('Your week ahead',
+    'Preparing: ' + count('Preparing') + ' | Submitted: ' + count('Submitted') + ' | Interviews: ' + count('Interview') +
+    ' | Offers: ' + count('Offer') + ' | Waitlisted: ' + count('Waitlisted') + ' | Rejected: ' + count('Rejected'));
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Astro jobs: your week ahead', out.join('\n'));
 }

@@ -34,7 +34,8 @@ from urllib.parse import urlparse
 # ----------------------------------------------------------------------------
 SITES = [
     # --- Astronomy job boards ---
-    ("Astronomy boards", "AAS Job Register", "https://aas.org/jobregister?f%5B0%5D=category%3A512"),
+    ("Astronomy boards", "AAS Job Register", "https://jobregister.aas.org/"),
+    ("Astronomy boards", "AAS: PhD / graduate only", "https://aas.org/jobregister?f%5B0%5D=category%3A512"),
     ("Astronomy boards", "INSPIRE-HEP Jobs", "https://inspirehep.net/jobs?sort=mostrecent&size=25&page=1&status=open&q="),
     ("Astronomy boards", "European Astronomical Society", "https://eas.unige.ch/jobs.jsp"),
     ("Astronomy boards", "CosmoCoffee Jobs", "https://cosmocoffee.info/viewforum.php?f=8"),
@@ -224,6 +225,10 @@ TEMPLATE = r"""<!DOCTYPE html>
   @keyframes fall { to { transform: translate(var(--dx), 108vh) rotate(720deg); } }
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
            padding: 10px 20px; border-radius: 99px; z-index: 101; font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .logadd { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .logadd input { width: auto; padding: 6px 8px; font-size: .85rem; }
+  .logadd input[type=text] { flex: 1; min-width: 150px; }
+  .docrow .meta { white-space: nowrap; }
   select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
@@ -314,6 +319,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <select class="filter" id="appFilter" aria-label="Filter by status"></select>
       <select class="filter" id="appPri" aria-label="Filter by priority"></select>
       <select class="filter" id="appSort" aria-label="Sort"><option value="deadline">Sort: deadline</option><option value="priority">Sort: priority</option></select>
+      <button class="toggle" id="appArchBtn" aria-pressed="false">Show archived</button>
       <a class="meta" id="lnkApps" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
       <span class="meta connLabel"></span>
     </div>
@@ -326,6 +332,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <button class="small" id="profConn">Google connection</button>
       <select class="filter" id="profCountry" aria-label="Filter by country"></select>
       <select class="filter" id="profInst" aria-label="Filter by university"></select>
+      <button class="toggle" id="profArchBtn" aria-pressed="false">Show archived</button>
       <a class="meta" id="lnkProfs" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
       <span class="meta connLabel"></span>
     </div>
@@ -688,6 +695,8 @@ function applyView() {
 applyView();
 
 // ---------- helpers ----------
+const isArch = x => x.archived === "1" || x.archived === true;
+const liveApps = () => apps.filter(a => !isArch(a)), liveProfs = () => profs.filter(p => !isArch(p));
 const af = id => document.getElementById(id);
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const daysLeft = d => { const [y, m, da] = d.split("-").map(Number), t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(y, m - 1, da) - t) / 864e5); };
@@ -698,7 +707,7 @@ const flag = c => {
   if (!FLAGS) FLAGS = Object.fromEntries(FLAG_SRC.split(",").map(x => { const [n, k] = x.split(":"); return [key(n), k]; }));
   const code = viewPrefs.flags && FLAGS[key(c)]; return code ? String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) + " " : ""; };
 function toast(msg) { const t = el("div", "toast", msg); t.setAttribute("role", "status"); document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
-function celebrate() {
+function celebrate(msg) {
   if (viewPrefs.celebrate === false || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const colors = ["#ffd36b", "#2f4cdd", "#2a7f4f", "#c0392b", "#8fa2ff", "#ff9f43"];
   for (let i = 0; i < 70; i++) {
@@ -706,7 +715,7 @@ function celebrate() {
     c.style.animationDelay = (Math.random() * 0.35) + "s"; c.style.setProperty("--dx", (Math.random() * 240 - 120) + "px");
     document.body.appendChild(c); setTimeout(() => c.remove(), 2900);
   }
-  toast("Submitted! 🎉 Well done.");
+  toast(msg || "Submitted! 🎉 Well done.");
 }
 const urgency = (d, skip) => { if (skip || !d) return ""; const n = daysLeft(d); return n < 0 ? "" : n <= 3 ? " u-red" : n <= 7 ? " u-amber" : " u-green"; };
 const dueText = n => n < 0 ? "Closed" : n === 0 ? "Due today" : n + (n === 1 ? " day left" : " days left");
@@ -813,8 +822,8 @@ async function sync(payload) {
     if (d.settings) { missing = Object.keys(settings).filter(k => !(k in d.settings)); Object.assign(settings, d.settings); keepSettings(); }
     const needPush = adoptSites(d) && !(payload && payload.action === "siteSet");   // never loop on our own upload
     persist(); setConn(); renderAll();
-    if (!(d.schema && d.schema.prof && d.schema.prof.includes("appId") && d.schema.app && d.schema.app.includes("docs")))
-      setConn("Your Google script is out of date, so newer fields (country, priority, documents, linked applications…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
+    if (!(d.schema && d.schema.prof && d.schema.prof.includes("log") && d.schema.app && d.schema.app.includes("archived")))
+      setConn("Your Google script is out of date, so newer fields (country, documents, log, archive…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
     if (needPush) {
       state.dirty = false; save();
       const full = { action: "siteSet", kind: "sites", custom: state.custom, hidden: state.hidden, checked: state.checked || {} };
@@ -858,13 +867,14 @@ const renderAll = () => { renderApps(); renderProfs(); renderToday(); };
 
 // ---------- 30-day timeline ----------
 function renderTimeline() {
+  const apps = liveApps(), profs = liveProfs();
   const box = af("timeline"); box.innerHTML = "";
   const ev = [], add = (n, label, color, go) => { if (n >= 0 && n <= 30) ev.push({ n, label, color, go }); };
   const heat = n => n <= 3 ? "var(--danger)" : n <= 7 ? "var(--warn)" : "var(--accent)";
   for (const a of apps) {
-    if (a.status !== "Submitted" && a.status !== "Skipped" && a.deadline) { const n = daysLeft(a.deadline); add(n, a.title + " · application deadline " + a.deadline, heat(n), () => jump("apps", a.id)); }
-    if (a.status !== "Submitted" && a.status !== "Skipped" && a.lorStatus === "Pending" && a.lorDeadline) add(daysLeft(a.lorDeadline), "LoR: " + a.title + " · due " + a.lorDeadline, "#7a4fc7", () => jump("apps", a.id));
-    if (a.status !== "Skipped" && a.interview) add(daysLeft(a.interview), "Interview: " + a.title + " · " + a.interview, "#2a7f4f", () => jump("apps", a.id));
+    if (!CLOSED.includes(a.status) && a.deadline) { const n = daysLeft(a.deadline); add(n, a.title + " · application deadline " + a.deadline, heat(n), () => jump("apps", a.id)); }
+    if (!CLOSED.includes(a.status) && a.lorStatus === "Pending" && a.lorDeadline) add(daysLeft(a.lorDeadline), "LoR: " + a.title + " · due " + a.lorDeadline, "#7a4fc7", () => jump("apps", a.id));
+    if (!["Skipped", "Rejected"].includes(a.status) && a.interview) add(daysLeft(a.interview), "Interview: " + a.title + " · " + a.interview, "#2a7f4f", () => jump("apps", a.id));
   }
   for (const p of profs) if ((p.status === "Contacted" || p.status === "Reminded") && lastContact(p)) {
     const due = addDays(lastContact(p), FOLLOW_UP_DAYS), n = daysLeft(due);
@@ -892,10 +902,11 @@ function renderTimeline() {
 
 // ---------- Today ----------
 function renderToday() {
+  const apps = liveApps(), profs = liveProfs();
   af("todayDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const isOpen = a => a.status !== "Submitted" && a.status !== "Skipped";
+  const isOpen = a => !CLOSED.includes(a.status);
   const soon = [];
-  for (const a of apps.filter(a => a.status !== "Skipped" && a.interview)) { const n = daysLeft(a.interview); if (n >= 0 && n <= 7) soon.push({ n, kind: "Interview", a, date: a.interview }); }
+  for (const a of apps.filter(a => !["Skipped", "Rejected"].includes(a.status) && a.interview)) { const n = daysLeft(a.interview); if (n >= 0 && n <= 7) soon.push({ n, kind: "Interview", a, date: a.interview }); }
   for (const a of apps.filter(isOpen)) {
     if (a.deadline) { const n = daysLeft(a.deadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "Application", a, date: a.deadline }); }
     if (a.lorStatus === "Pending" && a.lorDeadline) { const n = daysLeft(a.lorDeadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "LoR", a, date: a.lorDeadline }); }
@@ -908,7 +919,9 @@ function renderToday() {
   const chip = (n, label, hot) => { const c = el("div", "chip" + (hot && n ? " hot" : "")); c.append(el("b", "", String(n)), el("span", "", label)); chips.appendChild(c); };
   chip(apps.filter(isOpen).length, "open applications");
   chip(soon.length, "due in 7 days", true);
-  chip(apps.filter(a => a.status === "Submitted").length, "submitted");
+  chip(apps.filter(a => ["Submitted", "Interview", "Offer", "Waitlisted", "Rejected"].includes(a.status)).length, "applied");
+  const nIv = apps.filter(a => a.status === "Interview").length, nOf = apps.filter(a => a.status === "Offer").length;
+  if (nIv) chip(nIv, "interviews"); if (nOf) chip(nOf, "offers");
   chip(profs.filter(p => p.status && p.status !== "Not contacted").length, "professors contacted");
   chip(profs.filter(p => p.status === "Replied").length, "replies");
   chip(follow.length, "need follow-up", true);
@@ -955,8 +968,9 @@ function renderToday() {
 }
 
 // ---------- applications ----------
-const STATUSES = ["Interested", "Preparing", "Submitted", "Skipped"], LOR = ["Not required", "Pending", "Submitted"];
-let appStatus = "", appPri = "", appSort = "deadline";
+const STATUSES = ["Interested", "Preparing", "Submitted", "Interview", "Offer", "Waitlisted", "Rejected", "Skipped"], LOR = ["Not required", "Pending", "Submitted"];
+const CLOSED = ["Submitted", "Interview", "Offer", "Waitlisted", "Rejected", "Skipped"];   // no deadline pressure any more
+let appStatus = "", appPri = "", appSort = "deadline", appShowArch = false, profShowArch = false;
 const PRI = ["High", "Medium", "Low"];
 const DEFAULT_DOCS = ["CV", "Statement of purpose", "Research proposal", "Transcripts", "English test", "References", "Passport copy", "Portal account"];
 const getDocs = a => { try { const d = JSON.parse(a.docs || ""); if (Array.isArray(d) && d.length) return d; } catch (e) {} return DEFAULT_DOCS.map(n => ({ n, d: 0 })); };
@@ -981,21 +995,25 @@ function docsBlock(a) {
 }
 af("appPri").onchange = e => { appPri = e.target.value; renderApps(); };
 af("appSort").onchange = e => { appSort = e.target.value; renderApps(); };
+af("appArchBtn").onclick = () => { appShowArch = !appShowArch; renderApps(); };
+af("profArchBtn").onclick = () => { profShowArch = !profShowArch; renderProfs(); };
 af("appFilter").onchange = e => { appStatus = e.target.value; renderApps(); };
 function renderApps() {
   const list = af("appList"); list.innerHTML = "";
-  const done = a => a.status === "Submitted" || a.status === "Skipped";
-  const counts = {}; apps.forEach(a => { const st = a.status || "Interested"; counts[st] = (counts[st] || 0) + 1; });
-  appStatus = fillSelect(af("appFilter"), "All statuses (" + apps.length + ")", STATUSES.map(st => [st, st + " (" + (counts[st] || 0) + ")"]), appStatus);
-  const pc = {}; apps.forEach(a => { const q = a.priority || "Medium"; pc[q] = (pc[q] || 0) + 1; });
+  const list0 = apps.filter(a => appShowArch || !isArch(a));
+  af("appArchBtn").setAttribute("aria-pressed", appShowArch); af("appArchBtn").textContent = "Show archived (" + apps.filter(isArch).length + ")";
+  const done = a => CLOSED.includes(a.status);
+  const counts = {}; list0.forEach(a => { const st = a.status || "Interested"; counts[st] = (counts[st] || 0) + 1; });
+  appStatus = fillSelect(af("appFilter"), "All statuses (" + list0.length + ")", STATUSES.map(st => [st, st + " (" + (counts[st] || 0) + ")"]), appStatus);
+  const pc = {}; list0.forEach(a => { const q = a.priority || "Medium"; pc[q] = (pc[q] || 0) + 1; });
   appPri = fillSelect(af("appPri"), "All priorities", PRI.map(q => [q, q + " (" + (pc[q] || 0) + ")"]), appPri);
   const pr = a => PRI.indexOf(a.priority || "Medium");
-  const sorted = apps.filter(a => (!appStatus || (a.status || "Interested") === appStatus) && (!appPri || (a.priority || "Medium") === appPri))
+  const sorted = list0.filter(a => (!appStatus || (a.status || "Interested") === appStatus) && (!appPri || (a.priority || "Medium") === appPri))
     .sort((a, b) => done(a) - done(b) || (appSort === "priority" ? pr(a) - pr(b) : 0) || (a.deadline || "").localeCompare(b.deadline || ""));
-  if (!sorted.length) list.appendChild(el("p", "meta", apps.length ? "No positions with that status." : "No saved positions yet. Click “+ Save a position” when you find one."));
+  if (!sorted.length) list.appendChild(el("p", "meta", list0.length ? "No positions with that status." : "No saved positions yet. Click “+ Save a position” when you find one."));
   for (const a of sorted) {
-    const card = el("div", "card" + (done(a) ? " done" : "") + urgency(a.deadline, done(a)));
-    card.dataset.id = a.id;
+    const card = el("div", "card" + (["Skipped", "Rejected"].includes(a.status) ? " done" : "") + urgency(a.deadline, done(a)));
+    card.dataset.id = a.id; if (isArch(a)) card.classList.add("done");
     const main = a.url || a.otherLink, h = el("h3"), t = el(main ? "a" : "span", "", a.title);
     if (main) { t.href = main; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
@@ -1026,7 +1044,12 @@ function renderApps() {
     if (a.interview) { const n = daysLeft(a.interview); card.appendChild(el("div", "meta", "Interview: " + a.interview + (n >= 0 ? " · " + dueText(n) : " (past)"))); }
     card.appendChild(docsBlock(a));
     const r2 = el("div", "row");
-    r2.append(selectOf(STATUSES, a.status || "Interested", "Status", v => { if (v === "Submitted" && a.status !== "Submitted") celebrate(); change("app", "update", a, { status: v }); }),
+    r2.append(selectOf(STATUSES, a.status || "Interested", "Status", v => {
+      if (v === "Offer" && a.status !== "Offer") celebrate("Offer! 🎉 Congratulations!");
+      else if (v === "Submitted" && a.status !== "Submitted") celebrate();
+      else if (v === "Interview" && a.status !== "Interview") toast("Interview! 🎉 Good luck.");
+      change("app", "update", a, { status: v });
+    }),
               selectOf(LOR, a.lorStatus || "Not required", "Letter of recommendation", v => change("app", "update", a, { lorStatus: v }), "LoR: "),
               selectOf(PRI, a.priority || "Medium", "Priority", v => change("app", "update", a, { priority: v }), "Priority: "),
               el("span", "spacer"));
@@ -1034,6 +1057,7 @@ function renderApps() {
       if (!href) continue;
       const op = el("a", "meta", label); op.href = href; op.target = "_blank"; op.rel = "noopener"; r2.appendChild(op);
     }
+    const arch = el("button", "small", isArch(a) ? "Restore" : "Archive"); arch.onclick = () => change("app", "update", a, { archived: isArch(a) ? "" : "1" }); r2.appendChild(arch);
     const edt = el("button", "small", "Edit"); edt.onclick = () => editApp(a);
     const del = el("button", "small", "Delete");
     del.onclick = () => { if (confirm('Delete "' + a.title + '"? This also removes its Sheet row and Calendar events.')) change("app", "delete", a); };
@@ -1112,20 +1136,22 @@ const needsFollowUp = p => p.status === "Reminder needed" ||
 const profUrgency = p => p.status === "Reminder needed" ? " u-red" : needsFollowUp(p) ? " u-amber" : "";
 function renderProfs() {
   const list = af("profList"); list.innerHTML = "";
+  const list0 = profs.filter(p => profShowArch || !isArch(p));
+  af("profArchBtn").setAttribute("aria-pressed", profShowArch); af("profArchBtn").textContent = "Show archived (" + profs.filter(isArch).length + ")";
   const noCountry = p => !(p.country || "").trim();
-  const copts = groups(profs, "country").map(c => [key(c.label), flag(c.label) + c.label + " (" + c.n + ")"]);
-  const missing = profs.filter(noCountry).length;
+  const copts = groups(list0, "country").map(c => [key(c.label), flag(c.label) + c.label + " (" + c.n + ")"]);
+  const missing = list0.filter(noCountry).length;
   if (missing) copts.push(["__none__", "Not set (" + missing + ")"]);
-  profCountry = fillSelect(af("profCountry"), "All countries (" + profs.length + ")", copts, profCountry);
-  const inCountry = profs.filter(p => !profCountry || (profCountry === "__none__" ? noCountry(p) : key(p.country) === profCountry));
+  profCountry = fillSelect(af("profCountry"), "All countries (" + list0.length + ")", copts, profCountry);
+  const inCountry = list0.filter(p => !profCountry || (profCountry === "__none__" ? noCountry(p) : key(p.country) === profCountry));
   profInst = fillSelect(af("profInst"), "All universities (" + inCountry.length + ")",
     groups(inCountry, "institution").map(i => [key(i.label), i.label + " (" + i.n + ")"]), profInst);
   const visible = inCountry.filter(p => !profInst || key(p.institution) === profInst);
   const sorted = visible.sort((a, b) => (PRANK[a.status] ?? 2) - (PRANK[b.status] ?? 2) || lastContact(a).localeCompare(lastContact(b)) || a.name.localeCompare(b.name));
-  if (!sorted.length) list.appendChild(el("p", "meta", profs.length ? "No professors match these filters." : "No professors yet. Click “+ Add professor”."));
+  if (!sorted.length) list.appendChild(el("p", "meta", list0.length ? "No professors match these filters." : "No professors yet. Click “+ Add professor”."));
   for (const p of sorted) {
     const card = el("div", "card" + (p.status === "Replied" ? " done" : "") + profUrgency(p));
-    card.dataset.id = p.id;
+    card.dataset.id = p.id; if (isArch(p)) card.classList.add("done");
     const h = el("h3"), t = el(p.url ? "a" : "span", "", p.name);
     if (p.url) { t.href = p.url; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
@@ -1149,14 +1175,35 @@ function renderProfs() {
     else if ((p.status === "Contacted" || p.status === "Reminded") && since !== null)
       r1.appendChild(el("span", "badge" + (since >= 7 ? " soon" : ""), since + (since === 1 ? " day" : " days") + " since last contact"));
     if (r1.children.length) card.appendChild(r1);
+    card.appendChild(logBlock(p));
     const r2 = el("div", "row");
     r2.append(selectOf(PSTAT, p.status || "Not contacted", "Status", v => profStatus(p, v)), el("span", "spacer"));
     const mb = el("button", "small", "✉ Draft email"); mb.onclick = () => openMail(p); r2.appendChild(mb);
+    const arch = el("button", "small", isArch(p) ? "Restore" : "Archive"); arch.onclick = () => change("prof", "update", p, { archived: isArch(p) ? "" : "1" }); r2.appendChild(arch);
     const edt = el("button", "small", "Edit"); edt.onclick = () => openProf(p);
     const del = el("button", "small", "Delete");
     del.onclick = () => { if (confirm('Delete "' + p.name + '" from your list?')) change("prof", "delete", p); };
     r2.append(edt, del); card.appendChild(r2); list.appendChild(card);
   }
+}
+const getLog = p => { try { const l = JSON.parse(p.log || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+const openLogs = new Set();
+const logAdd = (p, entry) => remote({ action: "logAdd", kind: "prof", id: p.id, entry }, () => { const l = getLog(p); l.push(entry); p.log = JSON.stringify(l); });
+const logDel = (p, i) => remote({ action: "logDel", kind: "prof", id: p.id, i }, () => { const l = getLog(p); l.splice(i, 1); p.log = JSON.stringify(l); });
+function logBlock(p) {
+  const log = getLog(p), det = el("details", "docs");
+  if (openLogs.has(p.id)) det.open = true;
+  det.ontoggle = () => { if (det.open) openLogs.add(p.id); else openLogs.delete(p.id); };
+  det.appendChild(el("summary", "", "Conversation log (" + log.length + ")"));
+  log.map((x, i) => ({ x, i })).sort((a, b) => b.x.d.localeCompare(a.x.d) || b.i - a.i).forEach(({ x, i }) => {
+    const row = el("div", "docrow"), rm = el("button", "rm2", "×"); rm.type = "button"; rm.title = "Delete this note"; rm.onclick = () => logDel(p, i);
+    row.append(el("span", "meta", x.d), el("span", "", x.t), rm); det.appendChild(row);
+  });
+  const form = el("div", "logadd"), d = el("input"), t = el("input"), add = el("button", "small", "Add note");
+  d.type = "date"; d.value = todayStr(); t.type = "text"; t.maxLength = 300; t.placeholder = "e.g. replied, asked for my CV"; t.setAttribute("aria-label", "Note");
+  const go = () => { const txt = t.value.trim(); if (!txt || !d.value) return; openLogs.add(p.id); logAdd(p, { d: d.value, t: txt }); };
+  add.onclick = go; t.onkeydown = e => { if (e.key === "Enter") go(); };
+  form.append(d, t, add); det.appendChild(form); return det;
 }
 function profStatus(p, v) {
   if (v === "Reminded") return openProf(p, "Reminded");
@@ -1239,12 +1286,12 @@ function openMail(p) {
   mailProf = p; af("mTpl").value = (!p.status || p.status === "Not contacted") ? "first" : "follow";
   af("mTo").value = p.email1 || p.email2 || ""; af("mMsg").textContent = ""; draft(); af("mailDlg").showModal();
 }
-function afterSend() {
+async function afterSend() {
   const p = mailProf, t = todayStr();
   if (!p.status || p.status === "Not contacted") {
-    if (confirm("Mark " + p.name + " as Contacted today?")) change("prof", "update", p, { status: "Contacted", contactDate: t });
+    if (confirm("Mark " + p.name + " as Contacted today?")) { await change("prof", "update", p, { status: "Contacted", contactDate: t }); await logAdd(p, { d: t, t: "Emailed (first contact)" }); }
   } else if (af("mTpl").value === "follow" && p.status !== "Replied") {
-    if (confirm("Log today as a reminder to " + p.name + "?")) change("prof", "update", p, Object.assign({ status: "Reminded" }, p.reminder1 ? { reminder2: t } : { reminder1: t }));
+    if (confirm("Log today as a reminder to " + p.name + "?")) { const second = !!p.reminder1; await change("prof", "update", p, Object.assign({ status: "Reminded" }, second ? { reminder2: t } : { reminder1: t })); await logAdd(p, { d: t, t: second ? "Sent reminder 2" : "Sent reminder 1" }); }
   }
 }
 af("mTpl").onchange = draft;
@@ -1267,6 +1314,8 @@ af("tSave").onclick = () => {
 
 // ---------- search everything ----------
 function jump(tab, id) {
+  const target = (tab === "apps" ? apps : profs).find(x => x.id === id);
+  if (target && isArch(target)) { if (tab === "apps") appShowArch = true; else profShowArch = true; }
   if (tab === "apps") { appStatus = ""; appPri = ""; renderApps(); } else { profCountry = ""; profInst = ""; renderProfs(); }
   showTab(tab); af("gResults").hidden = true;
   const card = document.querySelector("#" + (tab === "apps" ? "appList" : "profList") + ' [data-id="' + CSS.escape(id) + '"]');
@@ -1278,8 +1327,8 @@ function runSearch() {
   const hit = (...v) => { const h = v.join(" ").toLowerCase(); return terms.every(t => h.includes(t)); };
   const groupsOut = [
     ["Sites", allSites().filter(s => hit(s.name, s.host, s.cat)).map(s => ({ label: s.name, sub: s.cat + " · opens in a new tab", go: () => window.open(s.url, "_blank", "noopener") }))],
-    ["Applications", apps.filter(a => hit(a.title, a.institution, a.topic, a.notes, a.funding, a.contact, a.email, a.status)).map(a => ({ label: a.title, sub: a.institution + " · " + (a.status || "Interested") + " · deadline " + a.deadline, go: () => jump("apps", a.id) }))],
-    ["Professors", profs.filter(p => hit(p.name, p.institution, p.area, p.country, p.email1, p.email2, p.status)).map(p => ({ label: p.name, sub: [p.institution, p.country, p.status].filter(Boolean).join(" · "), go: () => jump("profs", p.id) }))]
+    ["Applications", apps.filter(a => hit(a.title, a.institution, a.topic, a.notes, a.funding, a.contact, a.email, a.status)).map(a => ({ label: a.title, sub: a.institution + (isArch(a) ? " · archived" : "") + " · " + (a.status || "Interested") + " · deadline " + a.deadline, go: () => jump("apps", a.id) }))],
+    ["Professors", profs.filter(p => hit(p.name, p.institution, p.area, p.country, p.email1, p.email2, p.status, p.log)).map(p => ({ label: p.name, sub: [p.institution, p.country, p.status, isArch(p) ? "archived" : ""].filter(Boolean).join(" · "), go: () => jump("profs", p.id) }))]
   ];
   let total = 0;
   for (const [title, items] of groupsOut) {
@@ -1319,15 +1368,15 @@ function downloadCsv(name, header, rows) {
 af("expBtn").onclick = () => af("expDlg").showModal();
 af("expClose").onclick = () => af("expDlg").close();
 af("exApps").onclick = () => downloadCsv("applications",
-  ["Title", "Institution", "Topic", "Deadline", "Priority", "Status", "LoR", "LoR deadline", "Interview", "Funding", "Documents done", "URL", "Other link", "Contact", "Email", "Notes"],
+  ["Title", "Institution", "Topic", "Deadline", "Priority", "Status", "LoR", "LoR deadline", "Interview", "Funding", "Documents done", "URL", "Other link", "Contact", "Email", "Notes", "Archived"],
   apps.slice().sort((a, b) => (a.deadline || "").localeCompare(b.deadline || "")).map(a => { const d = getDocs(a);
     return [a.title, a.institution, a.topic, a.deadline, a.priority || "Medium", a.status || "Interested", a.lorStatus || "Not required", a.lorDeadline, a.interview, a.funding,
-            d.filter(x => x.d).length + "/" + d.length, a.url, a.otherLink, a.contact, a.email, a.notes]; }));
+            d.filter(x => x.d).length + "/" + d.length, a.url, a.otherLink, a.contact, a.email, a.notes, isArch(a) ? "yes" : ""]; }));
 af("exProfs").onclick = () => downloadCsv("professors",
-  ["Name", "Institution", "Country", "Area", "Email 1", "Email 2", "URL", "Status", "Contacted", "Reminder 1", "Reminder 2", "Follow-up due", "Linked application"],
+  ["Name", "Institution", "Country", "Area", "Email 1", "Email 2", "URL", "Status", "Contacted", "Reminder 1", "Reminder 2", "Follow-up due", "Linked application", "Archived", "Log"],
   profs.slice().sort((a, b) => (a.country || "").localeCompare(b.country || "") || a.institution.localeCompare(b.institution) || a.name.localeCompare(b.name)).map(p => {
     const la = apps.find(x => x.id === p.appId), fu = (p.status === "Contacted" || p.status === "Reminded") && lastContact(p) ? addDays(lastContact(p), FOLLOW_UP_DAYS) : "";
-    return [p.name, p.institution, p.country, p.area, p.email1, p.email2, p.url, p.status, p.contactDate, p.reminder1, p.reminder2, fu, la ? la.title : ""]; }));
+    return [p.name, p.institution, p.country, p.area, p.email1, p.email2, p.url, p.status, p.contactDate, p.reminder1, p.reminder2, fu, la ? la.title : "", isArch(p) ? "yes" : "", getLog(p).map(x => x.d + ": " + x.t).join(" | ")]; }));
 af("exSites").onclick = () => downloadCsv("sites", ["Section", "Name", "URL"], allSites().map(s => [s.cat, s.name, s.url]));
 
 // ---------- Google connection dialog ----------
