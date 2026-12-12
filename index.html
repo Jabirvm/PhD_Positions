@@ -8,15 +8,16 @@
 <style>
   :root {
     --bg: #f3f5f9; --panel: #ffffff; --ink: #14213d; --muted: #5b6785;
-    --line: #d9deea; --accent: #2f4cdd; --accent-soft: #e6eaff; --danger: #c0392b;
+    --line: #d9deea; --accent: #2f4cdd; --accent-soft: #e6eaff; --danger: #c0392b; --warn: #b36b00;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0b1020; --panel: #141b33; --ink: #e8ecf8; --muted: #93a0c4;
-      --line: #252f52; --accent: #8fa2ff; --accent-soft: #1d2650; --danger: #ff7b6b;
+      --line: #252f52; --accent: #8fa2ff; --accent-soft: #1d2650; --danger: #ff7b6b; --warn: #f0b429;
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; padding: 28px 22px 60px; background: var(--bg); color: var(--ink);
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -88,6 +89,20 @@
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   .err { color: var(--danger); font-size: .85rem; margin-top: 10px; min-height: 1em; }
   .note { color: var(--muted); font-size: .8rem; margin-top: 36px; text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; min-width: 120px; }
+  .chip b { display: block; font-size: 1.55rem; line-height: 1.15; }
+  .chip span { font-size: .8rem; color: var(--muted); }
+  .chip.hot b { color: var(--danger); }
+  .tsec h2 { margin: 24px 0 10px; font-size: 1.05rem; }
+  .trow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--panel);
+          border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }
+  .trow .grow { flex: 1; min-width: 180px; }
+  .trow a { color: var(--accent); font-size: .85rem; }
+  .badge.warn { background: var(--warn); color: #fff; }
+  .card.u-red { border-left: 5px solid var(--danger); }
+  .card.u-amber { border-left: 5px solid var(--warn); }
+  .card.u-green { border-left: 5px solid #2a7f4f; }
   select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
@@ -141,7 +156,7 @@
         <div class="sub" id="count"></div>
       </div>
     </div>
-    <div class="tools" id="siteTools">
+    <div class="tools" id="siteTools" hidden>
       <input type="search" id="q" placeholder="Filter sites…" aria-label="Filter sites">
       <select class="filter" id="groupFilter" aria-label="Show one section"></select>
       <button class="toggle" id="hideBtn" aria-pressed="false" title="Hide sites you have already checked today">Hide checked</button>
@@ -149,11 +164,18 @@
     </div>
   </header>
   <nav class="tabs" role="tablist">
-    <button role="tab" id="t-sites" aria-selected="true">Sites</button>
+    <button role="tab" id="t-today" aria-selected="true">Today</button>
+    <button role="tab" id="t-sites" aria-selected="false">Sites</button>
     <button role="tab" id="t-apps" aria-selected="false">Applications</button>
     <button role="tab" id="t-profs" aria-selected="false">Professors</button>
   </nav>
-  <div id="tab-sites">
+  <div id="tab-today">
+    <div class="sub" id="todayDate" style="margin:18px 0 8px"></div>
+    <div class="chips" id="chips"></div>
+    <div id="todayBody"></div>
+  </div>
+
+  <div id="tab-sites" hidden>
   <main id="root"></main>
   <p class="empty" id="empty">No site matches that filter.</p>
   <div class="tools" style="justify-content:center; margin-top:36px">
@@ -486,6 +508,8 @@ document.getElementById("resetBtn").onclick = () => {
 const af = id => document.getElementById(id);
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const daysLeft = d => { const [y, m, da] = d.split("-").map(Number), t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(y, m - 1, da) - t) / 864e5); };
+const FOLLOW_UP_DAYS = 7;
+const urgency = (d, skip) => { if (skip || !d) return ""; const n = daysLeft(d); return n < 0 ? "" : n <= 3 ? " u-red" : n <= 7 ? " u-amber" : " u-green"; };
 const dueText = n => n < 0 ? "Closed" : n === 0 ? "Due today" : n + (n === 1 ? " day left" : " days left");
 const httpify = u => u && !/^https?:\/\//i.test(u) ? "https://" + u : u;
 const okEmail = e => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -521,8 +545,9 @@ function selectOf(values, current, label, onchange, prefix) {
 }
 
 // ---------- tabs ----------
-const TABS = ["sites", "apps", "profs"];
+const TABS = ["today", "sites", "apps", "profs"];
 function showTab(t) {
+  if (t === "today") renderToday();
   for (const n of TABS) { af("tab-" + n).hidden = n !== t; af("t-" + n).setAttribute("aria-selected", n === t); }
   af("siteTools").hidden = t !== "sites";
 }
@@ -622,7 +647,69 @@ const change = (kind, action, item, fields) => remote(Object.assign({ action, ki
   if (action === "delete") { if (kind === "app") apps = apps.filter(x => x !== item); else profs = profs.filter(x => x !== item); }
   else Object.assign(item, fields);
 });
-const renderAll = () => { renderApps(); renderProfs(); };
+const renderAll = () => { renderApps(); renderProfs(); renderToday(); };
+
+// ---------- Today ----------
+function renderToday() {
+  af("todayDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const isOpen = a => a.status !== "Submitted" && a.status !== "Skipped";
+  const soon = [];
+  for (const a of apps.filter(isOpen)) {
+    if (a.deadline) { const n = daysLeft(a.deadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "Application", a, date: a.deadline }); }
+    if (a.lorStatus === "Pending" && a.lorDeadline) { const n = daysLeft(a.lorDeadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "LoR", a, date: a.lorDeadline }); }
+  }
+  soon.sort((x, y) => x.n - y.n);
+  const follow = profs.filter(needsFollowUp).sort((a, b) => (sinceContact(b) ?? 999) - (sinceContact(a) ?? 999));
+  const sites = allSites(), left = sites.filter(s => !isChecked(s));
+
+  const chips = af("chips"); chips.innerHTML = "";
+  const chip = (n, label, hot) => { const c = el("div", "chip" + (hot && n ? " hot" : "")); c.append(el("b", "", String(n)), el("span", "", label)); chips.appendChild(c); };
+  chip(apps.filter(isOpen).length, "open applications");
+  chip(soon.length, "due in 7 days", true);
+  chip(apps.filter(a => a.status === "Submitted").length, "submitted");
+  chip(profs.filter(p => p.status && p.status !== "Not contacted").length, "professors contacted");
+  chip(profs.filter(p => p.status === "Replied").length, "replies");
+  chip(follow.length, "need follow-up", true);
+  chip((sites.length - left.length) + "/" + sites.length, "sites checked today");
+
+  const body = af("todayBody"); body.innerHTML = "";
+  const section = (title, count) => { const sec = el("section", "tsec"); sec.appendChild(el("h2", "", title + (count !== undefined ? " (" + count + ")" : ""))); body.appendChild(sec); return sec; };
+  const link = (href, label) => { const a = el("a", "", label); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
+
+  if (soon.length) {
+    const sec = section("Due in the next 7 days", soon.length);
+    for (const x of soon) {
+      const row = el("div", "trow");
+      row.appendChild(el("span", "badge" + (x.n <= 3 ? " soon" : " warn"), dueText(x.n)));
+      const g = el("div", "grow"); g.appendChild(el("b", "", (x.kind === "LoR" ? "LoR: " : "") + x.a.title));
+      g.appendChild(el("div", "meta", x.a.institution + " · " + x.kind + " deadline " + x.date)); row.appendChild(g);
+      const href = x.a.url || x.a.otherLink; if (href) row.appendChild(link(href, "Open ↗"));
+      sec.appendChild(row);
+    }
+  }
+  if (follow.length) {
+    const sec = section("Professors to follow up", follow.length);
+    for (const p of follow) {
+      const row = el("div", "trow"), n = sinceContact(p);
+      row.appendChild(p.status === "Reminder needed" ? el("span", "badge soon", "Reminder needed") : el("span", "badge warn", n + " days, no reply"));
+      const g = el("div", "grow"); g.appendChild(el("b", "", p.name));
+      g.appendChild(el("div", "meta", [p.institution, p.country].filter(Boolean).join(" · "))); row.appendChild(g);
+      if (p.email1) row.appendChild(link("mailto:" + p.email1, "Email ✉"));
+      sec.appendChild(row);
+    }
+  }
+  const sec = section("Sites");
+  const row = el("div", "trow");
+  if (left.length) {
+    row.appendChild(el("span", "grow", left.length + " of " + sites.length + " sites still to check today."));
+    const b = el("button", "small", "Show unchecked sites");
+    b.onclick = () => { hideChecked = true; af("hideBtn").setAttribute("aria-pressed", "true"); showTab("sites"); render(); };
+    row.appendChild(b);
+  } else row.appendChild(el("span", "grow", "All sites checked today ✓"));
+  sec.appendChild(row);
+  if (!soon.length && !follow.length && !left.length) body.insertBefore(el("p", "meta", "You’re all caught up for today. 🎉"), body.firstChild);
+  else if (!soon.length && !follow.length) body.insertBefore(el("p", "meta", "Nothing urgent: no deadlines in the next 7 days and no follow-ups due."), body.firstChild);
+}
 
 // ---------- applications ----------
 const STATUSES = ["Interested", "Preparing", "Submitted", "Skipped"], LOR = ["Not required", "Pending", "Submitted"];
@@ -636,7 +723,7 @@ function renderApps() {
   const sorted = apps.filter(a => !appStatus || (a.status || "Interested") === appStatus).sort((a, b) => done(a) - done(b) || (a.deadline || "").localeCompare(b.deadline || ""));
   if (!sorted.length) list.appendChild(el("p", "meta", apps.length ? "No positions with that status." : "No saved positions yet. Click “+ Save a position” when you find one."));
   for (const a of sorted) {
-    const card = el("div", "card" + (done(a) ? " done" : ""));
+    const card = el("div", "card" + (done(a) ? " done" : "") + urgency(a.deadline, done(a)));
     const main = a.url || a.otherLink, h = el("h3"), t = el(main ? "a" : "span", "", a.title);
     if (main) { t.href = main; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
@@ -732,6 +819,10 @@ function fillCountry(selected) {
 af("pCountry").onchange = () => { const o = af("pCountry").value === OTHER; af("pNewCountryBox").hidden = !o; if (o) af("pNewCountry").focus(); };
 const PRANK = { "Reminder needed": 0, "Contacted": 1, "Reminded": 1, "Not contacted": 2, "Replied": 3 };
 const lastContact = p => p.reminder2 || p.reminder1 || p.contactDate || "";
+const sinceContact = p => lastContact(p) ? -daysLeft(lastContact(p)) : null;
+const needsFollowUp = p => p.status === "Reminder needed" ||
+  ((p.status === "Contacted" || p.status === "Reminded") && sinceContact(p) !== null && sinceContact(p) >= FOLLOW_UP_DAYS);
+const profUrgency = p => p.status === "Reminder needed" ? " u-red" : needsFollowUp(p) ? " u-amber" : "";
 function renderProfs() {
   const list = af("profList"); list.innerHTML = "";
   const noCountry = p => !(p.country || "").trim();
@@ -746,7 +837,7 @@ function renderProfs() {
   const sorted = visible.sort((a, b) => (PRANK[a.status] ?? 2) - (PRANK[b.status] ?? 2) || lastContact(a).localeCompare(lastContact(b)) || a.name.localeCompare(b.name));
   if (!sorted.length) list.appendChild(el("p", "meta", profs.length ? "No professors match these filters." : "No professors yet. Click “+ Add professor”."));
   for (const p of sorted) {
-    const card = el("div", "card" + (p.status === "Replied" ? " done" : ""));
+    const card = el("div", "card" + (p.status === "Replied" ? " done" : "") + profUrgency(p));
     const h = el("h3"), t = el(p.url ? "a" : "span", "", p.name);
     if (p.url) { t.href = p.url; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
@@ -862,6 +953,7 @@ af("gSave").onclick = async () => {
 render();
 renderAll();
 setConn();
+showTab("today");
 if (gurl) sync();
 </script>
 </body>
