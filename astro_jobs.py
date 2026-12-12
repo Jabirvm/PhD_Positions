@@ -91,17 +91,23 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Astro Jobs</title>
 <link rel="icon" type="image/svg+xml" href="__FAVICON__">
+<script>try{var t=JSON.parse(localStorage.getItem("astroJobsView.v1")||"{}").theme;if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
   :root {
     --bg: #f3f5f9; --panel: #ffffff; --ink: #14213d; --muted: #5b6785;
-    --line: #d9deea; --accent: #2f4cdd; --accent-soft: #e6eaff; --danger: #c0392b; --warn: #b36b00;
+    --line: #d9deea; --accent: #2f4cdd; --accent-soft: #e6eaff; --danger: #c0392b; --warn: #b36b00; --on-accent: #fff; color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b1020; --panel: #141b33; --ink: #e8ecf8; --muted: #93a0c4;
+    :root:not([data-theme="light"]) {
+      --bg: #0b1020; --panel: #141b33; --ink: #e8ecf8; --muted: #93a0c4; --on-accent: #0b1020;
       --line: #252f52; --accent: #8fa2ff; --accent-soft: #1d2650; --danger: #ff7b6b; --warn: #f0b429;
     }
   }
+  :root[data-theme="dark"] {
+    --bg: #0b1020; --panel: #141b33; --ink: #e8ecf8; --muted: #93a0c4; --on-accent: #0b1020; color-scheme: dark;
+    --line: #252f52; --accent: #8fa2ff; --accent-soft: #1d2650; --danger: #ff7b6b; --warn: #f0b429;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body {
@@ -131,8 +137,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     background: var(--panel); color: var(--ink);
   }
   button:hover { background: var(--accent-soft); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  @media (prefers-color-scheme: dark) { button.primary { color: #0b1020; } }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   button.primary:hover { filter: brightness(1.08); background: var(--accent); }
   button.small { padding: 6px 12px; font-size: .82rem; }
   section { margin-top: 30px; }
@@ -209,6 +214,17 @@ TEMPLATE = r"""<!DOCTYPE html>
   .gi:hover, .gi:focus-visible { background: var(--accent-soft); }
   @keyframes flash { 0%, 65% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
   .card.flash { animation: flash 2.2s ease-out; }
+  .tline { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-top: 6px; }
+  .tline .axis { position: absolute; left: 8px; right: 8px; top: 26px; height: 2px; background: var(--line); }
+  .tline .tick { position: absolute; top: 4px; font-size: .72rem; color: var(--muted); transform: translateX(-50%); white-space: nowrap; }
+  .tmark { position: absolute; width: 16px; height: 16px; border-radius: 50%; padding: 0; border: 2px solid var(--panel); transform: translateX(-50%); cursor: pointer; }
+  .tmark:hover, .tmark:focus-visible { transform: translateX(-50%) scale(1.3); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .78rem; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .confetti { position: fixed; top: -14px; width: 8px; height: 13px; z-index: 100; pointer-events: none; animation: fall 2.3s ease-in forwards; }
+  @keyframes fall { to { transform: translate(var(--dx), 108vh) rotate(720deg); } }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 10px 20px; border-radius: 99px; z-index: 101; font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
   select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
@@ -270,10 +286,12 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div id="gResults" hidden></div>
   </div>
   <button class="small" id="expBtn">Export</button>
+  <button class="small" id="viewBtn" style="margin-bottom:6px">◐ View</button>
   </div>
   <div id="tab-today">
     <div class="sub" id="todayDate" style="margin:18px 0 8px"></div>
     <div class="chips" id="chips"></div>
+    <div id="timeline"></div>
     <div id="todayBody"></div>
   </div>
 
@@ -413,6 +431,15 @@ TEMPLATE = r"""<!DOCTYPE html>
   <label for="tS2">Follow-up: subject</label><input id="tS2" type="text">
   <label for="tB2">Follow-up: message</label><textarea id="tB2" style="min-height:130px"></textarea>
   <div class="actions"><button id="tReset">Reset to defaults</button><button id="tCancel">Cancel</button><button class="primary" id="tSave">Save</button></div>
+</dialog>
+
+<dialog id="viewDlg" aria-labelledby="viewTitle">
+  <h3 id="viewTitle">View options</h3>
+  <label for="vTheme">Theme</label>
+  <select id="vTheme"><option value="auto">Match my device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+  <label class="docrow" style="margin-top:16px"><input id="vFlags" type="checkbox"> Show country flags (Chrome/Edge on Windows show letters instead)</label>
+  <label class="docrow"><input id="vCel" type="checkbox"> Celebrate when I mark an application Submitted</label>
+  <div class="actions"><button class="primary" id="vClose">Done</button></div>
 </dialog>
 
 <dialog id="expDlg" aria-labelledby="expTitle">
@@ -650,11 +677,38 @@ document.getElementById("resetBtn").onclick = () => {
 };
 
 
+// ---------- view options ----------
+const VKEY = "astroJobsView.v1";
+const viewPrefs = { theme: "auto", flags: true, celebrate: true };
+try { Object.assign(viewPrefs, JSON.parse(localStorage.getItem(VKEY) || "{}")); } catch (e) {}
+function applyView() {
+  const r = document.documentElement;
+  if (viewPrefs.theme === "auto") delete r.dataset.theme; else r.dataset.theme = viewPrefs.theme;
+  try { localStorage.setItem(VKEY, JSON.stringify(viewPrefs)); } catch (e) {}
+}
+applyView();
+
 // ---------- helpers ----------
 const af = id => document.getElementById(id);
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const daysLeft = d => { const [y, m, da] = d.split("-").map(Number), t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(y, m - 1, da) - t) / 864e5); };
 const FOLLOW_UP_DAYS = 7;
+const FLAG_SRC = "Australia:AU,Austria:AT,Bangladesh:BD,Belgium:BE,Brazil:BR,Canada:CA,Chile:CL,China:CN,Czechia:CZ,Czech Republic:CZ,Denmark:DK,Egypt:EG,Estonia:EE,Finland:FI,France:FR,Germany:DE,Greece:GR,Hong Kong:HK,Hungary:HU,Iceland:IS,India:IN,Indonesia:ID,Iran:IR,Ireland:IE,Israel:IL,Italy:IT,Japan:JP,Luxembourg:LU,Malaysia:MY,Mexico:MX,Nepal:NP,Netherlands:NL,Holland:NL,New Zealand:NZ,Norway:NO,Pakistan:PK,Poland:PL,Portugal:PT,Qatar:QA,Russia:RU,Saudi Arabia:SA,Singapore:SG,South Africa:ZA,South Korea:KR,Korea:KR,Spain:ES,Sri Lanka:LK,Sweden:SE,Switzerland:CH,Taiwan:TW,Thailand:TH,Turkey:TR,Turkiye:TR,UAE:AE,United Arab Emirates:AE,Ukraine:UA,UK:GB,United Kingdom:GB,Great Britain:GB,England:GB,Scotland:GB,Wales:GB,USA:US,US:US,United States:US,United States of America:US,Vietnam:VN";
+let FLAGS = null;   // built on first use (needs key(), defined further down)
+const flag = c => {
+  if (!FLAGS) FLAGS = Object.fromEntries(FLAG_SRC.split(",").map(x => { const [n, k] = x.split(":"); return [key(n), k]; }));
+  const code = viewPrefs.flags && FLAGS[key(c)]; return code ? String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) + " " : ""; };
+function toast(msg) { const t = el("div", "toast", msg); t.setAttribute("role", "status"); document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
+function celebrate() {
+  if (viewPrefs.celebrate === false || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["#ffd36b", "#2f4cdd", "#2a7f4f", "#c0392b", "#8fa2ff", "#ff9f43"];
+  for (let i = 0; i < 70; i++) {
+    const c = el("i", "confetti"); c.style.left = (8 + Math.random() * 84) + "vw"; c.style.background = colors[i % colors.length];
+    c.style.animationDelay = (Math.random() * 0.35) + "s"; c.style.setProperty("--dx", (Math.random() * 240 - 120) + "px");
+    document.body.appendChild(c); setTimeout(() => c.remove(), 2900);
+  }
+  toast("Submitted! 🎉 Well done.");
+}
 const urgency = (d, skip) => { if (skip || !d) return ""; const n = daysLeft(d); return n < 0 ? "" : n <= 3 ? " u-red" : n <= 7 ? " u-amber" : " u-green"; };
 const dueText = n => n < 0 ? "Closed" : n === 0 ? "Due today" : n + (n === 1 ? " day left" : " days left");
 const httpify = u => u && !/^https?:\/\//i.test(u) ? "https://" + u : u;
@@ -803,6 +857,40 @@ const change = (kind, action, item, fields) => remote(Object.assign({ action, ki
 });
 const renderAll = () => { renderApps(); renderProfs(); renderToday(); };
 
+// ---------- 30-day timeline ----------
+function renderTimeline() {
+  const box = af("timeline"); box.innerHTML = "";
+  const ev = [], add = (n, label, color, go) => { if (n >= 0 && n <= 30) ev.push({ n, label, color, go }); };
+  const heat = n => n <= 3 ? "var(--danger)" : n <= 7 ? "var(--warn)" : "var(--accent)";
+  for (const a of apps) {
+    if (a.status !== "Submitted" && a.status !== "Skipped" && a.deadline) { const n = daysLeft(a.deadline); add(n, a.title + " · application deadline " + a.deadline, heat(n), () => jump("apps", a.id)); }
+    if (a.status !== "Submitted" && a.status !== "Skipped" && a.lorStatus === "Pending" && a.lorDeadline) add(daysLeft(a.lorDeadline), "LoR: " + a.title + " · due " + a.lorDeadline, "#7a4fc7", () => jump("apps", a.id));
+    if (a.status !== "Skipped" && a.interview) add(daysLeft(a.interview), "Interview: " + a.title + " · " + a.interview, "#2a7f4f", () => jump("apps", a.id));
+  }
+  for (const p of profs) if ((p.status === "Contacted" || p.status === "Reminded") && lastContact(p)) {
+    const due = addDays(lastContact(p), FOLLOW_UP_DAYS), n = daysLeft(due);
+    add(Math.max(n, 0), "Follow up: " + p.name + " · due " + due + (n < 0 ? " (overdue)" : ""), "var(--warn)", () => jump("profs", p.id));
+  }
+  if (!ev.length) return;
+  const sec = el("section", "tsec"); sec.appendChild(el("h2", "", "Next 30 days"));
+  const wrap = el("div", "tline"), pos = n => "calc(8px + (100% - 16px) * " + (n / 30) + ")", stack = {};
+  wrap.appendChild(el("div", "axis"));
+  [0, 7, 14, 21, 28].forEach(n => {
+    const t = el("span", "tick", n === 0 ? "Today" : new Date(Date.now() + n * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+    t.style.left = pos(n); if (n === 0) t.style.transform = "none", t.style.left = "8px"; wrap.appendChild(t);
+  });
+  let rows = 1;
+  ev.sort((a, b) => a.n - b.n).forEach(x => {
+    const k = stack[x.n] = (stack[x.n] ?? -1) + 1; rows = Math.max(rows, k + 1);
+    const m = el("button", "tmark"); m.type = "button"; m.style.left = pos(x.n); m.style.top = (36 + k * 20) + "px"; m.style.background = x.color;
+    m.title = x.label + " (" + (x.n === 0 ? "today" : x.n + " day" + (x.n === 1 ? "" : "s")) + ")"; m.setAttribute("aria-label", m.title); m.onclick = x.go; wrap.appendChild(m);
+  });
+  wrap.style.height = (36 + rows * 20 + 10) + "px"; sec.appendChild(wrap);
+  const lg = el("div", "legend");
+  [["var(--accent)", "Application"], ["#7a4fc7", "LoR"], ["#2a7f4f", "Interview"], ["var(--warn)", "Follow-up"]].forEach(([c, l]) => { const s = el("span"); const d = el("i"); d.style.background = c; s.append(d, l); lg.appendChild(s); });
+  sec.appendChild(lg); box.appendChild(sec);
+}
+
 // ---------- Today ----------
 function renderToday() {
   af("todayDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -827,6 +915,7 @@ function renderToday() {
   chip(follow.length, "need follow-up", true);
   chip((sites.length - left.length) + "/" + sites.length, "sites checked today");
 
+  renderTimeline();
   const body = af("todayBody"); body.innerHTML = "";
   const section = (title, count) => { const sec = el("section", "tsec"); sec.appendChild(el("h2", "", title + (count !== undefined ? " (" + count + ")" : ""))); body.appendChild(sec); return sec; };
   const link = (href, label) => { const a = el("a", "", label); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
@@ -848,7 +937,7 @@ function renderToday() {
       const row = el("div", "trow"), n = sinceContact(p);
       row.appendChild(p.status === "Reminder needed" ? el("span", "badge soon", "Reminder needed") : el("span", "badge warn", n + " days, no reply"));
       const g = el("div", "grow"); g.appendChild(el("b", "", p.name));
-      g.appendChild(el("div", "meta", [p.institution, p.country].filter(Boolean).join(" · "))); row.appendChild(g);
+      g.appendChild(el("div", "meta", [p.institution, p.country ? flag(p.country) + p.country : ""].filter(Boolean).join(" · "))); row.appendChild(g);
       if (p.email1) row.appendChild(link("mailto:" + p.email1, "Email ✉"));
       sec.appendChild(row);
     }
@@ -938,7 +1027,7 @@ function renderApps() {
     if (a.interview) { const n = daysLeft(a.interview); card.appendChild(el("div", "meta", "Interview: " + a.interview + (n >= 0 ? " · " + dueText(n) : " (past)"))); }
     card.appendChild(docsBlock(a));
     const r2 = el("div", "row");
-    r2.append(selectOf(STATUSES, a.status || "Interested", "Status", v => change("app", "update", a, { status: v })),
+    r2.append(selectOf(STATUSES, a.status || "Interested", "Status", v => { if (v === "Submitted" && a.status !== "Submitted") celebrate(); change("app", "update", a, { status: v }); }),
               selectOf(LOR, a.lorStatus || "Not required", "Letter of recommendation", v => change("app", "update", a, { lorStatus: v }), "LoR: "),
               selectOf(PRI, a.priority || "Medium", "Priority", v => change("app", "update", a, { priority: v }), "Priority: "),
               el("span", "spacer"));
@@ -1025,7 +1114,7 @@ const profUrgency = p => p.status === "Reminder needed" ? " u-red" : needsFollow
 function renderProfs() {
   const list = af("profList"); list.innerHTML = "";
   const noCountry = p => !(p.country || "").trim();
-  const copts = groups(profs, "country").map(c => [key(c.label), c.label + " (" + c.n + ")"]);
+  const copts = groups(profs, "country").map(c => [key(c.label), flag(c.label) + c.label + " (" + c.n + ")"]);
   const missing = profs.filter(noCountry).length;
   if (missing) copts.push(["__none__", "Not set (" + missing + ")"]);
   profCountry = fillSelect(af("profCountry"), "All countries (" + profs.length + ")", copts, profCountry);
@@ -1041,7 +1130,7 @@ function renderProfs() {
     const h = el("h3"), t = el(p.url ? "a" : "span", "", p.name);
     if (p.url) { t.href = p.url; t.target = "_blank"; t.rel = "noopener"; }
     h.appendChild(t); card.appendChild(h);
-    card.appendChild(el("div", "meta", [p.institution, p.country, p.area].filter(Boolean).join("  ·  ")));
+    card.appendChild(el("div", "meta", [p.institution, p.country ? flag(p.country) + p.country : "", p.area].filter(Boolean).join("  ·  ")));
     const emails = [p.email1, p.email2].filter(Boolean);
     if (emails.length) {
       const c = el("div", "meta", "Email: ");
@@ -1074,6 +1163,7 @@ function profStatus(p, v) {
   if (v === "Reminded") return openProf(p, "Reminded");
   const f = { status: v };
   if (v === "Contacted" && !p.contactDate) f.contactDate = todayStr();
+  if (v === "Replied") toast("A reply, great news! 🎉");
   change("prof", "update", p, f);
 }
 let profEditing = null;
@@ -1211,6 +1301,13 @@ document.addEventListener("click", e => { if (!e.target.closest(".gs")) af("gRes
 document.addEventListener("keydown", e => {
   if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); af("gSearch").focus(); }
 });
+
+// ---------- view dialog ----------
+af("viewBtn").onclick = () => { af("vTheme").value = viewPrefs.theme; af("vFlags").checked = viewPrefs.flags; af("vCel").checked = viewPrefs.celebrate; af("viewDlg").showModal(); };
+af("vClose").onclick = () => af("viewDlg").close();
+af("vTheme").onchange = () => { viewPrefs.theme = af("vTheme").value; applyView(); };
+af("vFlags").onchange = () => { viewPrefs.flags = af("vFlags").checked; applyView(); renderAll(); };
+af("vCel").onchange = () => { viewPrefs.celebrate = af("vCel").checked; applyView(); };
 
 // ---------- export ----------
 function csvCell(v) { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }
