@@ -34,8 +34,7 @@ from urllib.parse import urlparse
 # ----------------------------------------------------------------------------
 SITES = [
     # --- Astronomy job boards ---
-    ("Astronomy boards", "AAS Job Register", "https://jobregister.aas.org/"),
-    ("Astronomy boards", "AAS: PhD / graduate only", "https://aas.org/jobregister?f%5B0%5D=category%3A512"),
+    ("Astronomy boards", "AAS Job Register", "https://aas.org/jobregister?f%5B0%5D=category%3A512"),
     ("Astronomy boards", "INSPIRE-HEP Jobs", "https://inspirehep.net/jobs?sort=mostrecent&size=25&page=1&status=open&q="),
     ("Astronomy boards", "European Astronomical Society", "https://eas.unige.ch/jobs.jsp"),
     ("Astronomy boards", "CosmoCoffee Jobs", "https://cosmocoffee.info/viewforum.php?f=8"),
