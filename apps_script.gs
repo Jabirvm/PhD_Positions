@@ -53,12 +53,22 @@ const PROF_EVENT_FIELDS = ['name', 'institution', 'status', 'contactDate', 'remi
 // statuses after which an application no longer has deadline pressure
 const CLOSED = ['Submitted', 'Interview', 'Offer', 'Waitlisted', 'Rejected', 'Skipped'];
 
+// changing any of these on an event re-creates its calendar events
+const CONF_EVENT_FIELDS = ['name', 'city', 'country', 'start', 'end', 'regDeadline', 'abstractDeadline', 'status', 'role', 'archived', 'url', 'topic', 'email'];
+const EV_EARLY = ['Interested', 'Planning to attend'];
+
 const CFG = {
   app: {
     prop: 'APP_SHEET_ID', title: 'Astro - Applications', tab: 'Applications',
     head: ['id', 'title', 'institution', 'topic', 'deadline', 'url', 'contact', 'email',
            'otherLink', 'notes', 'status', 'lorStatus', 'lorDeadline', 'eventId', 'lorEventId',
            'priority', 'funding', 'interview', 'docs', 'interviewEventId', 'archived']
+  },
+  event: {
+    prop: 'EVENT_SHEET_ID', title: 'Astro - Events', tab: 'Events',
+    head: ['id', 'name', 'type', 'city', 'country', 'start', 'end', 'regDeadline', 'abstractDeadline', 'fee', 'funding',
+           'topic', 'organizer', 'url', 'contact', 'email', 'role', 'status', 'docs', 'notes', 'postNotes', 'profIds',
+           'archived', 'startEventId', 'regEventId', 'absEventId']
   },
   prof: {
     prop: 'PROF_SHEET_ID', title: 'Astro - Professors', tab: 'Professors',
@@ -71,6 +81,7 @@ const CFG = {
 function setup() {
   sheet_('app');
   sheet_('prof');
+  sheet_('event');
   ScriptApp.getProjectTriggers()
     .filter(t => ['dailyDigest', 'weeklySummary'].includes(t.getHandlerFunction()))
     .forEach(t => ScriptApp.deleteTrigger(t));
@@ -117,10 +128,11 @@ function state_() {
   return {
     applications: rows_('app'),
     professors: rows_('prof'),
-    urls: { applications: book_('app').getUrl(), professors: book_('prof').getUrl() },
+    events: rows_('event'),
+    urls: { applications: book_('app').getUrl(), professors: book_('prof').getUrl(), events: book_('event').getUrl() },
     sites: sites_(),
     settings: settings_(),
-    schema: { app: CFG.app.head, prof: CFG.prof.head }   // lets the dashboard detect an outdated script
+    schema: { app: CFG.app.head, prof: CFG.prof.head, event: CFG.event.head }   // lets the dashboard detect an outdated script
   };
 }
 
@@ -197,7 +209,7 @@ function write_(d) {
 
   if (d.action === 'add') {
     const rec = Object.assign({}, d, { id: Utilities.getUuid() });
-    if (kind === 'app') fixEvents_(rec); else fixProfEvent_(rec);
+    if (kind === 'app') fixEvents_(rec); else if (kind === 'event') fixConfEvents_(rec); else fixProfEvent_(rec);
     sh.appendRow(cfg.head.map(h => rec[h] === undefined ? '' : rec[h]));
     return;
   }
@@ -218,16 +230,17 @@ function write_(d) {
 
   if (d.action === 'delete') {
     const r = obj_(kind, sh, row);
-    [r.eventId, r.lorEventId, r.interviewEventId, r.followEventId].forEach(id => killEvent_(id));
+    [r.eventId, r.lorEventId, r.interviewEventId, r.followEventId, r.startEventId, r.regEventId, r.absEventId].forEach(id => killEvent_(id));
     sh.deleteRow(row);
   } else if (d.action === 'update') {
     const rec = obj_(kind, sh, row);
     const before = Object.assign({}, rec);
     cfg.head.forEach(h => {
-      if (!['id', 'eventId', 'lorEventId', 'interviewEventId', 'followEventId'].includes(h) && d[h] !== undefined) rec[h] = d[h];
+      if (!['id', 'eventId', 'lorEventId', 'interviewEventId', 'followEventId', 'startEventId', 'regEventId', 'absEventId'].includes(h) && d[h] !== undefined) rec[h] = d[h];
     });
     if (kind === 'app' && EVENT_FIELDS.some(k => before[k] !== rec[k])) fixEvents_(rec);
     if (kind === 'prof' && PROF_EVENT_FIELDS.some(k => before[k] !== rec[k])) fixProfEvent_(rec);
+    if (kind === 'event' && CONF_EVENT_FIELDS.some(k => before[k] !== rec[k])) fixConfEvents_(rec);
     sh.getRange(row, 1, 1, cfg.head.length)
       .setValues([cfg.head.map(h => rec[h] === undefined ? '' : rec[h])]);
   }
@@ -260,14 +273,41 @@ function fixProfEvent_(r) {
     { url: r.url, topic: r.area, email: r.email1 }, [1440 - 540]);   // email 9 AM the day before
 }
 
-function makeEvent_(title, date, r, mins) {
+// Conference / workshop events: the event itself plus registration and abstract deadlines.
+function fixConfEvents_(r) {
+  [r.startEventId, r.regEventId, r.absEventId].forEach(id => killEvent_(id));
+  r.startEventId = ''; r.regEventId = ''; r.absEventId = '';
+  if (r.archived || r.status === 'Not going') return;
+  const where = [r.city, r.country].filter(Boolean).join(', ');
+  const info = { url: r.url, topic: r.topic, contact: r.contact, email: r.email, notes: r.notes };
+  const early = EV_EARLY.includes(r.status);
+  if (r.status !== 'Attended' && notPast_(r.start))
+    r.startEventId = makeEvent_('EVENT: ' + r.name + (where ? ' (' + where + ')' : ''), r.start, info, null, r.end);
+  if (early && notPast_(r.regDeadline))
+    r.regEventId = makeEvent_('REGISTRATION DEADLINE: ' + r.name, r.regDeadline, info);
+  if (early && r.role !== 'Attending' && notPast_(r.abstractDeadline))
+    r.absEventId = makeEvent_('ABSTRACT DEADLINE: ' + r.name, r.abstractDeadline, info);
+}
+
+function notPast_(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  if (!m) return false;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return new Date(+m[1], m[2] - 1, +m[3]) >= today;
+}
+
+function makeEvent_(title, date, r, mins, endDate) {
   try {
     const [y, m, day] = date.split('-').map(Number);
-    const ev = CalendarApp.getDefaultCalendar().createAllDayEvent(title, new Date(y, m - 1, day), {
+    const cal = CalendarApp.getDefaultCalendar(), start = new Date(y, m - 1, day);
+    let end = null;                               // multi-day events: Calendar wants the day AFTER the last day
+    if (endDate && endDate > date) { const [y2, m2, d2] = endDate.split('-').map(Number); end = new Date(y2, m2 - 1, d2 + 1); }
+    const opts = {
       description: [r.url, r.otherLink && 'Ad: ' + r.otherLink, r.topic && 'Topic: ' + r.topic,
                     (r.contact || r.email) && 'Contact: ' + [r.contact, r.email].filter(Boolean).join(' '),
                     r.notes].filter(Boolean).join('\n')
-    });
+    };
+    const ev = end ? cal.createAllDayEvent(title, start, end, opts) : cal.createAllDayEvent(title, start, opts);
     ev.removeAllReminders();
     (mins || EMAIL_REMINDERS_MIN).forEach(min => ev.addEmailReminder(min));
     ev.addPopupReminder(1440 - 540);
@@ -313,6 +353,16 @@ function dailyDigest() {
       lines.push('NO REPLY for ' + since + ' days from ' + who + '. Consider a follow-up.');
   });
 
+  rows_('event').forEach(e => {
+    if (e.archived || e.status === 'Not going' || e.status === 'Attended') return;
+    const where = [e.city, e.country].filter(Boolean).join(', ');
+    const s = days(e.start), early = EV_EARLY.includes(e.status);
+    const rg = early ? days(e.regDeadline) : null, ab = early && e.role !== 'Attending' ? days(e.abstractDeadline) : null;
+    if (s !== null && s >= 0 && s <= 3) lines.push('EVENT starts in ' + s + ' day(s): ' + e.name + (where ? ' (' + where + ')' : ''));
+    if (rg !== null && rg >= 0 && rg <= 3) lines.push('REGISTRATION closes in ' + rg + ' day(s): ' + e.name);
+    if (ab !== null && ab >= 0 && ab <= 3) lines.push('ABSTRACT deadline in ' + ab + ' day(s): ' + e.name);
+  });
+
   if (lines.length) {
     MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
       'Astro jobs: ' + lines.length + ' thing(s) need attention', lines.join('\n'));
@@ -348,6 +398,13 @@ function weeklySummary() {
     const last = p.reminder2 || p.reminder1 || p.contactDate, d = days(last);
     return (p.status === 'Contacted' || p.status === 'Reminded') && d !== null && -d >= FOLLOW_UP_DAYS;
   }).map(p => p.name + ' (' + p.institution + '): ' + p.status + ', ' + (p.email1 || 'no email saved')));
+
+  const evs = rows_('event').filter(e => !e.archived && e.status !== 'Not going' && e.status !== 'Attended');
+  section('EVENTS IN THE NEXT 30 DAYS', evs.map(e => ({ e, d: within(e.start, 30) })).filter(x => x.d !== null).sort((x, y) => x.d - y.d)
+    .map(x => x.e.name + ' (' + [x.e.city, x.e.country].filter(Boolean).join(', ') + '): ' + x.e.start + ', ' + x.e.status));
+  section('EVENT DEADLINES IN THE NEXT 14 DAYS', evs.filter(e => EV_EARLY.includes(e.status)).flatMap(e => [
+      ['Registration', e.regDeadline], ...(e.role !== 'Attending' ? [['Abstract', e.abstractDeadline]] : [])
+    ].filter(x => within(x[1], 14) !== null).map(x => x[0] + ' deadline: ' + e.name + ', ' + x[1])));
 
   const count = st => apps.filter(a => a.status === st).length;
   out.unshift('Your week ahead',

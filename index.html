@@ -143,6 +143,8 @@
   .logadd input { width: auto; padding: 6px 8px; font-size: .85rem; }
   .logadd input[type=text] { flex: 1; min-width: 150px; }
   .docrow .meta { white-space: nowrap; }
+  dialog { max-height: 92vh; overflow: auto; }
+  .pickbox { max-height: 140px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
   select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
@@ -209,6 +211,7 @@
     <button role="tab" id="t-sites" aria-selected="false">Sites</button>
     <button role="tab" id="t-apps" aria-selected="false">Applications</button>
     <button role="tab" id="t-profs" aria-selected="false">Professors</button>
+    <button role="tab" id="t-events" aria-selected="false">Events</button>
   </nav>
   <div class="gs">
     <input type="search" id="gSearch" placeholder="Search everything  ( / )" aria-label="Search sites, applications and professors" autocomplete="off">
@@ -262,6 +265,21 @@
       <span class="meta connLabel"></span>
     </div>
     <div id="profList"></div>
+  </div>
+
+  <div id="tab-events" hidden>
+    <div class="row" style="margin:18px 0">
+      <button class="primary" id="evAdd">+ Add event</button>
+      <button class="small" id="evConn">Google connection</button>
+      <select class="filter" id="evWhen" aria-label="Upcoming or past events"></select>
+      <select class="filter" id="evStatus" aria-label="Filter by status"></select>
+      <select class="filter" id="evType" aria-label="Filter by type"></select>
+      <select class="filter" id="evCountry" aria-label="Filter by country"></select>
+      <button class="toggle" id="evArchBtn" aria-pressed="false">Show archived</button>
+      <a class="meta" id="lnkEvents" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
+      <span class="meta connLabel"></span>
+    </div>
+    <div id="evList"></div>
   </div>
 </div>
 
@@ -338,6 +356,37 @@
   <div class="actions"><button id="pCancel">Cancel</button><button class="primary" id="pSave">Save</button></div>
 </dialog>
 
+<dialog id="evDlg" aria-labelledby="evTitle" style="width:min(560px,94vw)">
+  <h3 id="evTitle">Add an event</h3>
+  <div>
+    <label for="eName">Event name</label><input id="eName" type="text" maxlength="160">
+    <label for="eType">Type</label><select id="eType"></select>
+    <div id="eNewTypeBox" hidden><label for="eNewType">New type</label><input id="eNewType" type="text" maxlength="40" placeholder="e.g. Hackathon"></div>
+    <label for="eCity">City (or type Online)</label><input id="eCity" type="text" maxlength="80">
+    <label for="eCountry">Country</label><select id="eCountry"></select>
+    <div id="eNewCountryBox" hidden><label for="eNewCountry">New country name</label><input id="eNewCountry" type="text" maxlength="60" list="countryList" placeholder="e.g. UK"></div>
+    <label for="eStart">Start date</label><input id="eStart" type="date">
+    <label for="eEnd">End date (optional)</label><input id="eEnd" type="date">
+    <label for="eReg">Registration deadline (optional)</label><input id="eReg" type="date">
+    <label for="eAbs">Abstract deadline (optional, if you plan to present)</label><input id="eAbs" type="date">
+    <label for="eFee">Registration fee (optional)</label><input id="eFee" type="text" maxlength="80" placeholder="e.g. €250, free for students">
+    <label for="eFund">Funding / travel grants (optional)</label><input id="eFund" type="text" maxlength="120">
+    <label for="eRole">Your role</label>
+    <select id="eRole"><option>Attending</option><option>Giving a talk</option><option>Presenting a poster</option></select>
+    <label for="eStatus">Status</label>
+    <select id="eStatus"><option>Interested</option><option>Planning to attend</option><option>Abstract submitted</option><option>Registered</option><option>Attended</option><option>Not going</option></select>
+    <label for="eTopic">Topic / area</label><input id="eTopic" type="text" maxlength="150">
+    <label for="eOrg">Organiser</label><input id="eOrg" type="text" maxlength="120">
+    <label for="eUrl">Link</label><input id="eUrl" type="text" inputmode="url" placeholder="https://…">
+    <label for="eContact">Contact name (optional)</label><input id="eContact" type="text" maxlength="100">
+    <label for="eEmail">Contact email (optional)</label><input id="eEmail" type="text" inputmode="email" maxlength="120">
+    <label>Professors you could meet there (optional)</label><div class="pickbox" id="eProfs"></div>
+    <label for="eNotes">Notes</label><textarea id="eNotes" maxlength="500"></textarea>
+    <div class="err" id="eErr" role="alert"></div>
+  </div>
+  <div class="actions"><button id="eCancel">Cancel</button><button class="primary" id="eSave">Save</button></div>
+</dialog>
+
 <dialog id="mailDlg" aria-labelledby="mailTitle" style="width:min(640px,94vw)">
   <h3 id="mailTitle">Email draft</h3>
   <label for="mTpl">Template</label>
@@ -379,6 +428,7 @@
   <div style="display:grid;gap:8px;margin-top:12px">
     <button class="primary" id="exApps">Applications (.csv)</button>
     <button class="primary" id="exProfs">Professors (.csv)</button>
+    <button class="primary" id="exEvents">Events (.csv)</button>
     <button class="primary" id="exSites">Sites (.csv)</button>
   </div>
   <div class="actions"><button id="expClose">Close</button></div>
@@ -397,7 +447,7 @@
 </dialog>
 
 <script>
-const DEFAULTS = [{"cat": "Astronomy boards", "name": "AAS Job Register", "url": "https://aas.org/jobregister?f%5B0%5D=category%3A512", "host": "aas.org"}, {"cat": "Astronomy boards", "name": "INSPIRE-HEP Jobs", "url": "https://inspirehep.net/jobs?sort=mostrecent&size=25&page=1&status=open&q=", "host": "inspirehep.net"}, {"cat": "Astronomy boards", "name": "European Astronomical Society", "url": "https://eas.unige.ch/jobs.jsp", "host": "eas.unige.ch"}, {"cat": "Astronomy boards", "name": "CosmoCoffee Jobs", "url": "https://cosmocoffee.info/viewforum.php?f=8", "host": "cosmocoffee.info"}, {"cat": "Astronomy boards", "name": "Royal Astronomical Society", "url": "https://ras.ac.uk/membership/RAS-job-list", "host": "ras.ac.uk"}, {"cat": "Astronomy boards", "name": "Astronomische Gesellschaft", "url": "https://www.astronomische-gesellschaft.de/en/activities/jobregister", "host": "astronomische-gesellschaft.de"}, {"cat": "Astronomy boards", "name": "Astronomical Society of India", "url": "https://www.astron-soc.in/list-of-jobs", "host": "astron-soc.in"}, {"cat": "General academic", "name": "AcademicJobsOnline", "url": "https://academicjobsonline.org/", "host": "academicjobsonline.org"}, {"cat": "General academic", "name": "MyScience Jobs", "url": "https://www.myscience.org/jobs?ctrl=1&d%5B%5D=Astronomy-Space%2BScience&r=&t=Junior+Researcher&p=&q=", "host": "myscience.org"}, {"cat": "General academic", "name": "EURAXESS", "url": "https://euraxess.ec.europa.eu/jobs/search", "host": "euraxess.ec.europa.eu"}, {"cat": "General academic", "name": "jobs.ac.uk", "url": "https://www.jobs.ac.uk/", "host": "jobs.ac.uk"}, {"cat": "General academic", "name": "Nature Careers", "url": "https://www.nature.com/naturecareers", "host": "nature.com"}, {"cat": "General academic", "name": "Science Careers", "url": "https://jobs.sciencecareers.org/", "host": "jobs.sciencecareers.org"}, {"cat": "General academic", "name": "Times Higher Education", "url": "https://www.timeshighereducation.com/unijobs/", "host": "timeshighereducation.com"}, {"cat": "General academic", "name": "Academic Positions", "url": "https://academicpositions.com/", "host": "academicpositions.com"}, {"cat": "General academic", "name": "Academics", "url": "https://www.academics.com/", "host": "academics.com"}, {"cat": "PhD positions", "name": "FindAPhD: Astrophysics", "url": "https://www.findaphd.com/phds/astrophysics/", "host": "findaphd.com"}, {"cat": "PhD positions", "name": "FindAPhD: Astronomy", "url": "https://www.findaphd.com/phds/astronomy/", "host": "findaphd.com"}, {"cat": "EU funding", "name": "MSCA Doctoral Networks", "url": "https://marie-sklodowska-curie-actions.ec.europa.eu/actions/doctoral-networks", "host": "marie-sklodowska-curie-actions.ec.europa.eu"}, {"cat": "EU funding", "name": "CORDIS", "url": "https://cordis.europa.eu/", "host": "cordis.europa.eu"}, {"cat": "EU funding", "name": "Marie Skłodowska-Curie Actions", "url": "https://marie-sklodowska-curie-actions.ec.europa.eu/", "host": "marie-sklodowska-curie-actions.ec.europa.eu"}, {"cat": "EU funding", "name": "European Research Council", "url": "https://erc.europa.eu/", "host": "erc.europa.eu"}];
+const DEFAULTS = [{"cat": "Astronomy boards", "name": "AAS Job Register", "url": "https://jobregister.aas.org/", "host": "jobregister.aas.org"}, {"cat": "Astronomy boards", "name": "AAS: PhD / graduate only", "url": "https://aas.org/jobregister?f%5B0%5D=category%3A512", "host": "aas.org"}, {"cat": "Astronomy boards", "name": "INSPIRE-HEP Jobs", "url": "https://inspirehep.net/jobs?sort=mostrecent&size=25&page=1&status=open&q=", "host": "inspirehep.net"}, {"cat": "Astronomy boards", "name": "European Astronomical Society", "url": "https://eas.unige.ch/jobs.jsp", "host": "eas.unige.ch"}, {"cat": "Astronomy boards", "name": "CosmoCoffee Jobs", "url": "https://cosmocoffee.info/viewforum.php?f=8", "host": "cosmocoffee.info"}, {"cat": "Astronomy boards", "name": "Royal Astronomical Society", "url": "https://ras.ac.uk/membership/RAS-job-list", "host": "ras.ac.uk"}, {"cat": "Astronomy boards", "name": "Astronomische Gesellschaft", "url": "https://www.astronomische-gesellschaft.de/en/activities/jobregister", "host": "astronomische-gesellschaft.de"}, {"cat": "Astronomy boards", "name": "Astronomical Society of India", "url": "https://www.astron-soc.in/list-of-jobs", "host": "astron-soc.in"}, {"cat": "General academic", "name": "AcademicJobsOnline", "url": "https://academicjobsonline.org/", "host": "academicjobsonline.org"}, {"cat": "General academic", "name": "MyScience Jobs", "url": "https://www.myscience.org/jobs?ctrl=1&d%5B%5D=Astronomy-Space%2BScience&r=&t=Junior+Researcher&p=&q=", "host": "myscience.org"}, {"cat": "General academic", "name": "EURAXESS", "url": "https://euraxess.ec.europa.eu/jobs/search", "host": "euraxess.ec.europa.eu"}, {"cat": "General academic", "name": "jobs.ac.uk", "url": "https://www.jobs.ac.uk/", "host": "jobs.ac.uk"}, {"cat": "General academic", "name": "Nature Careers", "url": "https://www.nature.com/naturecareers", "host": "nature.com"}, {"cat": "General academic", "name": "Science Careers", "url": "https://jobs.sciencecareers.org/", "host": "jobs.sciencecareers.org"}, {"cat": "General academic", "name": "Times Higher Education", "url": "https://www.timeshighereducation.com/unijobs/", "host": "timeshighereducation.com"}, {"cat": "General academic", "name": "Academic Positions", "url": "https://academicpositions.com/", "host": "academicpositions.com"}, {"cat": "General academic", "name": "Academics", "url": "https://www.academics.com/", "host": "academics.com"}, {"cat": "PhD positions", "name": "FindAPhD: Astrophysics", "url": "https://www.findaphd.com/phds/astrophysics/", "host": "findaphd.com"}, {"cat": "PhD positions", "name": "FindAPhD: Astronomy", "url": "https://www.findaphd.com/phds/astronomy/", "host": "findaphd.com"}, {"cat": "EU funding", "name": "MSCA Doctoral Networks", "url": "https://marie-sklodowska-curie-actions.ec.europa.eu/actions/doctoral-networks", "host": "marie-sklodowska-curie-actions.ec.europa.eu"}, {"cat": "EU funding", "name": "CORDIS", "url": "https://cordis.europa.eu/", "host": "cordis.europa.eu"}, {"cat": "EU funding", "name": "Marie Skłodowska-Curie Actions", "url": "https://marie-sklodowska-curie-actions.ec.europa.eu/", "host": "marie-sklodowska-curie-actions.ec.europa.eu"}, {"cat": "EU funding", "name": "European Research Council", "url": "https://erc.europa.eu/", "host": "erc.europa.eu"}];
 const COLORS = ["#2f4cdd","#0f8b8d","#b5475f","#7a4fc7","#c2761a","#2a7f4f","#a63d8e","#3b6ea5"];
 const OTHER = "__other__";
 const KEY = "astroJobsState.v1";
@@ -622,6 +672,7 @@ applyView();
 // ---------- helpers ----------
 const isArch = x => x.archived === "1" || x.archived === true;
 const liveApps = () => apps.filter(a => !isArch(a)), liveProfs = () => profs.filter(p => !isArch(p));
+const liveEvents = () => events.filter(e => !isArch(e) && e.status !== "Not going");
 const af = id => document.getElementById(id);
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const daysLeft = d => { const [y, m, da] = d.split("-").map(Number), t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(y, m - 1, da) - t) / 864e5); };
@@ -678,7 +729,7 @@ function selectOf(values, current, label, onchange, prefix) {
 }
 
 // ---------- tabs ----------
-const TABS = ["today", "sites", "apps", "profs"];
+const TABS = ["today", "sites", "apps", "profs", "events"];
 function showTab(t) {
   if (t === "today") renderToday();
   for (const n of TABS) { af("tab-" + n).hidden = n !== t; af("t-" + n).setAttribute("aria-selected", n === t); }
@@ -687,8 +738,8 @@ function showTab(t) {
 TABS.forEach(n => af("t-" + n).onclick = () => showTab(n));
 
 // ---------- storage + Google link ----------
-const LS = { apps: "astroJobsApps.v1", profs: "astroJobsProfs.v1", url: "astroJobsGoogleUrl.v1" };
-let apps = [], profs = [], gurl = "", sheetUrls = {};
+const LS = { apps: "astroJobsApps.v1", profs: "astroJobsProfs.v1", events: "astroJobsEvents.v1", url: "astroJobsGoogleUrl.v1" };
+let apps = [], profs = [], events = [], gurl = "", sheetUrls = {};
 const SKEY = "astroJobsSettings.v1";
 let settings = {};
 try { settings = JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) {}
@@ -697,13 +748,14 @@ const saveSetting = (k, v) => { settings[k] = v; keepSettings(); if (gurl) sync(
 try {
   apps = JSON.parse(localStorage.getItem(LS.apps) || "[]");
   profs = JSON.parse(localStorage.getItem(LS.profs) || "[]");
+  events = JSON.parse(localStorage.getItem(LS.events) || "[]");
   gurl = localStorage.getItem(LS.url) || "";
 } catch (e) {}
-const persist = () => { try { localStorage.setItem(LS.apps, JSON.stringify(apps)); localStorage.setItem(LS.profs, JSON.stringify(profs)); } catch (e) {} };
+const persist = () => { try { localStorage.setItem(LS.apps, JSON.stringify(apps)); localStorage.setItem(LS.profs, JSON.stringify(profs)); localStorage.setItem(LS.events, JSON.stringify(events)); } catch (e) {} };
 function setConn(msg) {
   const txt = msg || (gurl ? "Synced with your Google Sheets and Calendar." : "Not connected to Google: data is saved only in this browser.");
   document.querySelectorAll(".connLabel").forEach(e => e.textContent = txt);
-  for (const [id, k] of [["lnkApps", "applications"], ["lnkProfs", "professors"]]) {
+  for (const [id, k] of [["lnkApps", "applications"], ["lnkProfs", "professors"], ["lnkEvents", "events"]]) {
     const a = af(id); a.hidden = !(gurl && sheetUrls[k]); if (sheetUrls[k]) a.href = sheetUrls[k];
   }
 }
@@ -742,13 +794,13 @@ async function sync(payload) {
   try {
     const d = await call(gurl, payload ? { payload: JSON.stringify(payload) } : {});
     if (!d || d.error) throw new Error(d && d.error ? d.error : "bad reply");
-    apps = d.applications; profs = d.professors; sheetUrls = d.urls || {};
+    apps = d.applications; profs = d.professors; if (d.events) events = d.events; sheetUrls = d.urls || {};
     let missing = [];
     if (d.settings) { missing = Object.keys(settings).filter(k => !(k in d.settings)); Object.assign(settings, d.settings); keepSettings(); }
     const needPush = adoptSites(d) && !(payload && payload.action === "siteSet");   // never loop on our own upload
     persist(); setConn(); renderAll();
-    if (!(d.schema && d.schema.prof && d.schema.prof.includes("log") && d.schema.app && d.schema.app.includes("archived")))
-      setConn("Your Google script is out of date, so newer fields (country, documents, log, archive…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
+    if (!(d.schema && d.schema.prof && d.schema.prof.includes("log") && d.schema.app && d.schema.app.includes("archived") && d.schema.event))
+      setConn("Your Google script is out of date, so newer fields (country, documents, log, archive, events…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
     if (needPush) {
       state.dirty = false; save();
       const full = { action: "siteSet", kind: "sites", custom: state.custom, hidden: state.hidden, checked: state.checked || {} };
@@ -781,18 +833,18 @@ function siteOp(payload) {
 async function remote(payload, localFn) { if (await sync(payload)) return; localFn(); persist(); renderAll(); }
 async function addItem(kind, rec) {
   if (await sync(Object.assign({ action: "add", kind }, rec))) return;
-  (kind === "app" ? apps : profs).push(Object.assign({ id: "local-" + Date.now() + Math.random().toString(36).slice(2, 6), eventId: "" }, rec));
+  ({ app: apps, prof: profs, event: events })[kind].push(Object.assign({ id: "local-" + Date.now() + Math.random().toString(36).slice(2, 6), eventId: "" }, rec));
   persist(); renderAll();
 }
 const change = (kind, action, item, fields) => remote(Object.assign({ action, kind, id: item.id }, fields || {}), () => {
-  if (action === "delete") { if (kind === "app") apps = apps.filter(x => x !== item); else profs = profs.filter(x => x !== item); }
+  if (action === "delete") { if (kind === "app") apps = apps.filter(x => x !== item); else if (kind === "event") events = events.filter(x => x !== item); else profs = profs.filter(x => x !== item); }
   else Object.assign(item, fields);
 });
-const renderAll = () => { renderApps(); renderProfs(); renderToday(); };
+const renderAll = () => { renderApps(); renderProfs(); renderEvents(); renderToday(); };
 
 // ---------- 30-day timeline ----------
 function renderTimeline() {
-  const apps = liveApps(), profs = liveProfs();
+  const apps = liveApps(), profs = liveProfs(), events = liveEvents();
   const box = af("timeline"); box.innerHTML = "";
   const ev = [], add = (n, label, color, go) => { if (n >= 0 && n <= 30) ev.push({ n, label, color, go }); };
   const heat = n => n <= 3 ? "var(--danger)" : n <= 7 ? "var(--warn)" : "var(--accent)";
@@ -804,6 +856,12 @@ function renderTimeline() {
   for (const p of profs) if ((p.status === "Contacted" || p.status === "Reminded") && lastContact(p)) {
     const due = addDays(lastContact(p), FOLLOW_UP_DAYS), n = daysLeft(due);
     add(Math.max(n, 0), "Follow up: " + p.name + " · due " + due + (n < 0 ? " (overdue)" : ""), "var(--warn)", () => jump("profs", p.id));
+  }
+  for (const e of events) {
+    const n = daysLeft(e.start), loc = [e.city, e.country].filter(Boolean).join(", ");
+    if (daysLeft(evEnd(e)) >= 0) add(Math.max(n, 0), "Event: " + e.name + (loc ? " (" + loc + ")" : "") + " · " + fmtRange(e.start, e.end), "#0f8b8d", () => jump("events", e.id));
+    if (evEarly(e) && e.regDeadline) add(daysLeft(e.regDeadline), "Registration deadline: " + e.name + " · " + e.regDeadline, "#d6336c", () => jump("events", e.id));
+    if (evEarly(e) && e.role !== "Attending" && e.abstractDeadline) add(daysLeft(e.abstractDeadline), "Abstract deadline: " + e.name + " · " + e.abstractDeadline, "#d6336c", () => jump("events", e.id));
   }
   if (!ev.length) return;
   const sec = el("section", "tsec"); sec.appendChild(el("h2", "", "Next 30 days"));
@@ -821,13 +879,13 @@ function renderTimeline() {
   });
   wrap.style.height = (36 + rows * 20 + 10) + "px"; sec.appendChild(wrap);
   const lg = el("div", "legend");
-  [["var(--accent)", "Application"], ["#7a4fc7", "LoR"], ["#2a7f4f", "Interview"], ["var(--warn)", "Follow-up"]].forEach(([c, l]) => { const s = el("span"); const d = el("i"); d.style.background = c; s.append(d, l); lg.appendChild(s); });
+  [["var(--accent)", "Application"], ["#7a4fc7", "LoR"], ["#2a7f4f", "Interview"], ["var(--warn)", "Follow-up"], ["#0f8b8d", "Event"], ["#d6336c", "Event deadline"]].forEach(([c, l]) => { const s = el("span"); const d = el("i"); d.style.background = c; s.append(d, l); lg.appendChild(s); });
   sec.appendChild(lg); box.appendChild(sec);
 }
 
 // ---------- Today ----------
 function renderToday() {
-  const apps = liveApps(), profs = liveProfs();
+  const apps = liveApps(), profs = liveProfs(), events = liveEvents();
   af("todayDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const isOpen = a => !CLOSED.includes(a.status);
   const soon = [];
@@ -835,6 +893,12 @@ function renderToday() {
   for (const a of apps.filter(isOpen)) {
     if (a.deadline) { const n = daysLeft(a.deadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "Application", a, date: a.deadline }); }
     if (a.lorStatus === "Pending" && a.lorDeadline) { const n = daysLeft(a.lorDeadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "LoR", a, date: a.lorDeadline }); }
+  }
+  for (const e of events) {
+    const loc = [e.city, e.country].filter(Boolean).join(", "), A = { title: e.name, institution: loc || e.type || "Event", url: e.url }, n0 = daysLeft(e.start);
+    if (daysLeft(evEnd(e)) >= 0 && n0 <= 7) soon.push({ n: Math.max(n0, 0), kind: "Event", a: A, date: e.start, pre: "Event: ", note: n0 <= 0 ? "happening now" : "starts " + e.start });
+    if (evEarly(e) && e.regDeadline) { const n = daysLeft(e.regDeadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "Registration", a: A, date: e.regDeadline, pre: "Registration deadline: ", note: "closes " + e.regDeadline }); }
+    if (evEarly(e) && e.role !== "Attending" && e.abstractDeadline) { const n = daysLeft(e.abstractDeadline); if (n >= 0 && n <= 7) soon.push({ n, kind: "Abstract", a: A, date: e.abstractDeadline, pre: "Abstract deadline: ", note: "due " + e.abstractDeadline }); }
   }
   soon.sort((x, y) => x.n - y.n);
   const follow = profs.filter(needsFollowUp).sort((a, b) => (sinceContact(b) ?? 999) - (sinceContact(a) ?? 999));
@@ -847,6 +911,7 @@ function renderToday() {
   chip(apps.filter(a => ["Submitted", "Interview", "Offer", "Waitlisted", "Rejected"].includes(a.status)).length, "applied");
   const nIv = apps.filter(a => a.status === "Interview").length, nOf = apps.filter(a => a.status === "Offer").length;
   if (nIv) chip(nIv, "interviews"); if (nOf) chip(nOf, "offers");
+  chip(events.filter(e => daysLeft(evEnd(e)) >= 0).length, "upcoming events");
   chip(profs.filter(p => p.status && p.status !== "Not contacted").length, "professors contacted");
   chip(profs.filter(p => p.status === "Replied").length, "replies");
   chip(follow.length, "need follow-up", true);
@@ -862,8 +927,8 @@ function renderToday() {
     for (const x of soon) {
       const row = el("div", "trow");
       row.appendChild(el("span", "badge" + (x.n <= 3 ? " soon" : " warn"), dueText(x.n)));
-      const g = el("div", "grow"); g.appendChild(el("b", "", (x.kind === "Application" ? "" : x.kind + ": ") + x.a.title));
-      g.appendChild(el("div", "meta", x.a.institution + " · " + (x.kind === "Interview" ? "Interview " : x.kind + " deadline ") + x.date)); row.appendChild(g);
+      const g = el("div", "grow"); g.appendChild(el("b", "", (x.pre !== undefined ? x.pre : (x.kind === "Application" ? "" : x.kind + ": ")) + x.a.title));
+      g.appendChild(el("div", "meta", x.a.institution + " · " + (x.note || (x.kind === "Interview" ? "Interview " + x.date : x.kind + " deadline " + x.date)))); row.appendChild(g);
       const href = x.a.url || x.a.otherLink; if (href) row.appendChild(link(href, "Open ↗"));
       sec.appendChild(row);
     }
@@ -898,15 +963,16 @@ const CLOSED = ["Submitted", "Interview", "Offer", "Waitlisted", "Rejected", "Sk
 let appStatus = "", appPri = "", appSort = "deadline", appShowArch = false, profShowArch = false;
 const PRI = ["High", "Medium", "Low"];
 const DEFAULT_DOCS = ["CV", "Statement of purpose", "Research proposal", "Transcripts", "English test", "References", "Passport copy", "Portal account"];
-const getDocs = a => { try { const d = JSON.parse(a.docs || ""); if (Array.isArray(d) && d.length) return d; } catch (e) {} return DEFAULT_DOCS.map(n => ({ n, d: 0 })); };
+const getDocs = (a, def) => { try { const d = JSON.parse(a.docs || ""); if (Array.isArray(d) && d.length) return d; } catch (e) {} return (def || DEFAULT_DOCS).map(n => ({ n, d: 0 })); };
 const openDocs = new Set();
-function docsBlock(a) {
-  const list = getDocs(a), got = list.filter(x => x.d).length;
+function docsBlock(a, kind, def, label) {
+  kind = kind || "app";
+  const list = getDocs(a, def), got = list.filter(x => x.d).length;
   const det = el("details", "docs"); if (openDocs.has(a.id)) det.open = true;
   det.ontoggle = () => { if (det.open) openDocs.add(a.id); else openDocs.delete(a.id); };
   const bar = el("div", "bar"), fill = el("i"); fill.style.width = (list.length ? got * 100 / list.length : 0) + "%"; bar.appendChild(fill);
-  det.append(el("summary", "", "Documents " + got + "/" + list.length), bar);
-  const save = nl => change("app", "update", a, { docs: JSON.stringify(nl) });
+  det.append(el("summary", "", (label || "Documents") + " " + got + "/" + list.length), bar);
+  const save = nl => change(kind, "update", a, { docs: JSON.stringify(nl) });
   list.forEach((x, i) => {
     const row = el("label", "docrow"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!x.d;
     cb.onchange = () => save(list.map((y, j) => j === i ? { n: y.n, d: cb.checked ? 1 : 0 } : y));
@@ -1040,7 +1106,7 @@ af("countryList").innerHTML = COUNTRIES.map(c => '<option value="' + c + '">').j
 function fillCountry(selected) {
   const sel = af("pCountry"); sel.innerHTML = "";
   const add = (v, l) => { const o = el("option", "", l); o.value = v; sel.appendChild(o); };
-  add("", "Not set"); groups(profs, "country").forEach(c => add(c.label, c.label)); add(OTHER, "Other (type a new country)…");
+  add("", "Not set"); groups(profs.concat(events), "country").forEach(c => add(c.label, c.label)); add(OTHER, "Other (type a new country)…");
   const m = selected && [...sel.options].find(o => o.value && o.value !== OTHER && key(o.value) === key(selected));
   sel.value = m ? m.value : "";
   af("pNewCountryBox").hidden = sel.value !== OTHER;
@@ -1087,6 +1153,8 @@ function renderProfs() {
       emails.forEach((e, i) => { if (i) c.append("  ·  "); const m = el("a", "", e); m.href = "mailto:" + e; c.appendChild(m); });
       card.appendChild(c);
     }
+    const pe = events.filter(ev => getProfIds(ev).includes(p.id));
+    if (pe.length) card.appendChild(el("div", "meta", "Events: " + pe.map(x => x.name).join(", ")));
     const la = apps.find(x => x.id === p.appId);
     if (la) card.appendChild(el("div", "meta", "Position: " + la.title + " (" + la.institution + ")"));
     const tl = [];
@@ -1171,7 +1239,7 @@ af("pSave").onclick = async () => {
                 reminder1: af("pRem1").value, reminder2: af("pRem2").value, appId: af("pApp").value };
   let country = af("pCountry").value === OTHER ? v("pNewCountry") : af("pCountry").value;
   if (af("pCountry").value === OTHER && !country) return err("Type the country name, or choose “Not set”.");
-  const known = groups(profs, "country").find(c => key(c.label) === key(country));
+  const known = groups(profs.concat(events), "country").find(c => key(c.label) === key(country));
   rec.country = known ? known.label : country;
   if (rec.status === "Not contacted") rec.contactDate = rec.reminder1 = rec.reminder2 = "";
   const others = profs.filter(x => x !== profEditing), mails = [rec.email1, rec.email2].filter(Boolean).map(x => x.toLowerCase());
@@ -1237,13 +1305,144 @@ af("tSave").onclick = () => {
   saveSetting("templates", t); af("tplDlg").close(); if (mailProf) draft();
 };
 
+// ---------- events ----------
+const DEFAULT_TYPES = ["Conference", "Workshop", "Seminar / talk", "Summer school", "Webinar"];
+const DEFAULT_EVDOCS = ["Abstract", "Registration", "Travel", "Accommodation", "Visa", "Poster or slides"];
+const ROLES = ["Attending", "Giving a talk", "Presenting a poster"];
+const EVSTAT = ["Interested", "Planning to attend", "Abstract submitted", "Registered", "Attended", "Not going"];
+let evWhen = "", evStatus = "", evType = "", evCountry = "", evShowArch = false, evEditing = null;
+const evEnd = e => e.end || e.start, evPast = e => daysLeft(evEnd(e)) < 0, evEarly = e => e.status === "Interested" || e.status === "Planning to attend";
+const getProfIds = e => { try { const l = JSON.parse(e.profIds || "[]"); return Array.isArray(l) ? l : []; } catch (x) { return []; } };
+const fmtD = (d, o) => { const [y, m, da] = d.split("-").map(Number); return new Date(y, m - 1, da).toLocaleDateString(undefined, o || { day: "numeric", month: "short", year: "numeric" }); };
+function fmtRange(s, e) {
+  if (!s) return ""; if (!e || e === s) return fmtD(s);
+  const toDate = d => { const [y, m, da] = d.split("-").map(Number); return new Date(y, m - 1, da); };
+  try { return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).formatRange(toDate(s), toDate(e)); }
+  catch (x) { return fmtD(s) + " – " + fmtD(e); }
+}
+const typeLabels = () => { const seen = new Set(), out = []; DEFAULT_TYPES.concat(groups(events, "type").map(g => g.label)).forEach(l => { if (!seen.has(key(l))) { seen.add(key(l)); out.push(l); } }); return out; };
+const openPost = new Set();
+function postBlock(e) {
+  const det = el("details", "docs"); if (openPost.has(e.id)) det.open = true;
+  det.ontoggle = () => { if (det.open) openPost.add(e.id); else openPost.delete(e.id); };
+  det.appendChild(el("summary", "", "After the event" + (e.postNotes ? " ✓" : "")));
+  const ta = el("textarea"); ta.maxLength = 1200; ta.value = e.postNotes || ""; ta.placeholder = "What you learned, who you met, who to email…"; ta.setAttribute("aria-label", "Notes after the event");
+  const save = el("button", "small", "Save notes"); save.style.marginTop = "6px";
+  save.onclick = () => { openPost.add(e.id); change("event", "update", e, { postNotes: ta.value.trim() }); };
+  det.append(ta, save); return det;
+}
+function renderEvents() {
+  const list = af("evList"); list.innerHTML = "";
+  af("evArchBtn").setAttribute("aria-pressed", evShowArch); af("evArchBtn").textContent = "Show archived (" + events.filter(isArch).length + ")";
+  const base = events.filter(e => evShowArch || !isArch(e)), nPast = base.filter(evPast).length;
+  evWhen = fillSelect(af("evWhen"), "Upcoming (" + (base.length - nPast) + ")", [["past", "Past (" + nPast + ")"], ["all", "All (" + base.length + ")"]], evWhen);
+  const timed = base.filter(e => evWhen === "all" || (evWhen === "past" ? evPast(e) : !evPast(e)));
+  const sc = {}; timed.forEach(e => { const st = e.status || "Interested"; sc[st] = (sc[st] || 0) + 1; });
+  evStatus = fillSelect(af("evStatus"), "All statuses (" + timed.length + ")", EVSTAT.map(st => [st, st + " (" + (sc[st] || 0) + ")"]), evStatus);
+  evType = fillSelect(af("evType"), "All types", groups(timed, "type").map(g => [key(g.label), g.label + " (" + g.n + ")"]), evType);
+  evCountry = fillSelect(af("evCountry"), "All countries", groups(timed, "country").map(g => [key(g.label), flag(g.label) + g.label + " (" + g.n + ")"]), evCountry);
+  const shown = timed.filter(e => (!evStatus || (e.status || "Interested") === evStatus) && (!evType || key(e.type) === evType) && (!evCountry || key(e.country) === evCountry))
+    .sort((a, b) => evWhen === "past" ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
+  if (!shown.length) list.appendChild(el("p", "meta", events.length ? "No events match these filters." : "No events yet. Click “+ Add event”."));
+  for (const e of shown) {
+    const dead = evPast(e) || e.status === "Not going" || e.status === "Attended";
+    const card = el("div", "card" + (e.status === "Not going" ? " done" : "") + urgency(e.start, dead));
+    card.dataset.id = e.id; if (isArch(e)) card.classList.add("done");
+    const h = el("h3"), t = el(e.url ? "a" : "span", "", e.name);
+    if (e.url) { t.href = e.url; t.target = "_blank"; t.rel = "noopener"; }
+    h.append(t, " ", el("span", "badge", e.type || "Event")); card.appendChild(h);
+    const where = [e.city, e.country ? flag(e.country) + e.country : ""].filter(Boolean).join(", ");
+    card.appendChild(el("div", "meta", [where, fmtRange(e.start, e.end)].filter(Boolean).join("  ·  ")));
+    const r1 = el("div", "row"), n = daysLeft(e.start), nEnd = daysLeft(evEnd(e));
+    r1.append(el("span", "badge" + (nEnd >= 0 && n <= 3 && !dead ? " soon" : ""), nEnd < 0 ? "Ended" : n <= 0 ? "Happening now" : n === 1 ? "Starts tomorrow" : "Starts in " + n + " days"), el("span", "badge", e.role || "Attending"));
+    card.appendChild(r1);
+    for (const [label, d, live] of [["Registration deadline", e.regDeadline, evEarly(e)], ["Abstract deadline", e.abstractDeadline, evEarly(e) && e.role !== "Attending"]]) {
+      if (!d) continue; const k = daysLeft(d);
+      card.appendChild(el("div", "meta", label + ": " + d + (k < 0 ? " (passed)" : live ? " · " + dueText(k) : "")));
+    }
+    if (e.fee || e.funding) card.appendChild(el("div", "meta", [e.fee && "Fee: " + e.fee, e.funding && "Funding: " + e.funding].filter(Boolean).join("  ·  ")));
+    if (e.topic || e.organizer) card.appendChild(el("div", "meta", [e.topic, e.organizer && "Organiser: " + e.organizer].filter(Boolean).join("  ·  ")));
+    if (e.contact || e.email) {
+      const c = el("div", "meta", "Contact: "); if (e.contact) c.append(e.contact + (e.email ? " · " : ""));
+      if (e.email) { const m = el("a", "", e.email); m.href = "mailto:" + e.email; c.appendChild(m); } card.appendChild(c);
+    }
+    if (e.notes) card.appendChild(el("div", "meta", e.notes));
+    const meet = getProfIds(e).map(id => profs.find(p => p.id === id)).filter(Boolean);
+    if (meet.length) card.appendChild(el("div", "meta", "Meet: " + meet.map(p => p.name).join(", ")));
+    card.appendChild(docsBlock(e, "event", DEFAULT_EVDOCS, "Checklist"));
+    card.appendChild(postBlock(e));
+    const r2 = el("div", "row");
+    r2.append(selectOf(EVSTAT, e.status || "Interested", "Status", v => change("event", "update", e, { status: v })),
+              selectOf(ROLES, e.role || "Attending", "Your role", v => change("event", "update", e, { role: v }), "Role: "), el("span", "spacer"));
+    if (e.url) { const op = el("a", "meta", "Open page ↗"); op.href = e.url; op.target = "_blank"; op.rel = "noopener"; r2.appendChild(op); }
+    const arch = el("button", "small", isArch(e) ? "Restore" : "Archive"); arch.onclick = () => change("event", "update", e, { archived: isArch(e) ? "" : "1" });
+    const edt = el("button", "small", "Edit"); edt.onclick = () => openEvent(e);
+    const del = el("button", "small", "Delete"); del.onclick = () => { if (confirm('Delete "' + e.name + '"? This also removes its Calendar events.')) change("event", "delete", e); };
+    r2.append(arch, edt, del); card.appendChild(r2); list.appendChild(card);
+  }
+}
+["evWhen", "evStatus", "evType", "evCountry"].forEach(id => af(id).onchange = e => { ({ evWhen: v => evWhen = v, evStatus: v => evStatus = v, evType: v => evType = v, evCountry: v => evCountry = v })[id](e.target.value); renderEvents(); });
+af("evArchBtn").onclick = () => { evShowArch = !evShowArch; renderEvents(); };
+function fillPick(selId, boxId, labels, selected, none) {
+  const sel = af(selId); sel.innerHTML = "";
+  const add = (v, l) => { const o = el("option", "", l); o.value = v; sel.appendChild(o); };
+  if (none) add("", none); labels.forEach(l => add(l, l)); add(OTHER, "Other (type a new one)…");
+  const m = selected && [...sel.options].find(o => o.value && o.value !== OTHER && key(o.value) === key(selected));
+  sel.value = m ? m.value : (none ? "" : sel.options[0].value); af(boxId).hidden = sel.value !== OTHER;
+}
+af("eType").onchange = () => { const o = af("eType").value === OTHER; af("eNewTypeBox").hidden = !o; if (o) af("eNewType").focus(); };
+af("eCountry").onchange = () => { const o = af("eCountry").value === OTHER; af("eNewCountryBox").hidden = !o; if (o) af("eNewCountry").focus(); };
+function openEvent(e) {
+  evEditing = e || null; af("evTitle").textContent = e ? "Edit event" : "Add an event"; af("eErr").textContent = "";
+  const map = { eName: "name", eCity: "city", eStart: "start", eEnd: "end", eReg: "regDeadline", eAbs: "abstractDeadline", eFee: "fee", eFund: "funding",
+                eTopic: "topic", eOrg: "organizer", eUrl: "url", eContact: "contact", eEmail: "email", eNotes: "notes" };
+  for (const [id, f] of Object.entries(map)) af(id).value = e ? (e[f] || "") : "";
+  fillPick("eType", "eNewTypeBox", typeLabels(), e ? e.type : "Conference", "");
+  fillPick("eCountry", "eNewCountryBox", groups(profs.concat(events), "country").map(g => g.label), e ? e.country : "", "Not set");
+  af("eNewType").value = ""; af("eNewCountry").value = "";
+  af("eRole").value = e ? (e.role || "Attending") : "Attending"; af("eStatus").value = e ? (e.status || "Interested") : "Interested";
+  const sel = new Set(e ? getProfIds(e) : []), box = af("eProfs"); box.innerHTML = "";
+  if (!profs.length) box.appendChild(el("span", "meta", "No professors saved yet."));
+  profs.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
+    const l = el("label", "docrow"), cb = el("input"); cb.type = "checkbox"; cb.value = p.id; cb.checked = sel.has(p.id);
+    l.append(cb, el("span", "", p.name + (p.institution ? " (" + p.institution + ")" : ""))); box.appendChild(l);
+  });
+  af("evDlg").showModal(); af("eName").focus();
+}
+af("evAdd").onclick = () => openEvent(null);
+af("eCancel").onclick = () => af("evDlg").close();
+af("eSave").onclick = async () => {
+  const err = m => { af("eErr").textContent = m; }, v = id => af(id).value.trim();
+  if (!v("eName")) return err("Enter the event name.");
+  if (!af("eStart").value) return err("Pick the start date.");
+  if (af("eEnd").value && af("eEnd").value < af("eStart").value) return err("The end date is before the start date.");
+  if (!okEmail(v("eEmail"))) return err("That email address doesn’t look right (or leave it blank).");
+  let type = af("eType").value === OTHER ? v("eNewType") : af("eType").value, country = af("eCountry").value === OTHER ? v("eNewCountry") : af("eCountry").value;
+  if (!type) return err("Type the new event type.");
+  if (af("eCountry").value === OTHER && !country) return err("Type the country name, or choose “Not set”.");
+  type = typeLabels().find(l => key(l) === key(type)) || type;
+  const kc = groups(profs.concat(events), "country").find(g => key(g.label) === key(country)); if (kc) country = kc.label;
+  const others = events.filter(x => x !== evEditing);
+  if (others.some(x => key(x.name) === key(v("eName")) && x.start === af("eStart").value)) return err("This event (same name and start date) is already saved.");
+  const rec = { name: v("eName"), type, city: v("eCity"), country, start: af("eStart").value, end: af("eEnd").value, regDeadline: af("eReg").value, abstractDeadline: af("eAbs").value,
+                fee: v("eFee"), funding: v("eFund"), topic: v("eTopic"), organizer: v("eOrg"), url: httpify(v("eUrl")), contact: v("eContact"), email: v("eEmail"),
+                role: af("eRole").value, status: af("eStatus").value, notes: v("eNotes"),
+                profIds: JSON.stringify([...af("eProfs").querySelectorAll("input:checked")].map(c => c.value)) };
+  af("eSave").disabled = true; af("eSave").textContent = "Saving…";
+  if (evEditing) await change("event", "update", evEditing, rec);
+  else await addItem("event", Object.assign({ docs: JSON.stringify(DEFAULT_EVDOCS.map(n => ({ n, d: 0 }))) }, rec));
+  af("eSave").disabled = false; af("eSave").textContent = "Save"; af("evDlg").close();
+};
+
 // ---------- search everything ----------
 function jump(tab, id) {
-  const target = (tab === "apps" ? apps : profs).find(x => x.id === id);
-  if (target && isArch(target)) { if (tab === "apps") appShowArch = true; else profShowArch = true; }
-  if (tab === "apps") { appStatus = ""; appPri = ""; renderApps(); } else { profCountry = ""; profInst = ""; renderProfs(); }
+  const target = ({ apps, profs, events })[tab].find(x => x.id === id);
+  if (target && isArch(target)) { if (tab === "apps") appShowArch = true; else if (tab === "events") evShowArch = true; else profShowArch = true; }
+  if (tab === "apps") { appStatus = ""; appPri = ""; renderApps(); }
+  else if (tab === "events") { evWhen = "all"; evStatus = ""; evType = ""; evCountry = ""; renderEvents(); }
+  else { profCountry = ""; profInst = ""; renderProfs(); }
   showTab(tab); af("gResults").hidden = true;
-  const card = document.querySelector("#" + (tab === "apps" ? "appList" : "profList") + ' [data-id="' + CSS.escape(id) + '"]');
+  const card = document.querySelector("#" + ({ apps: "appList", profs: "profList", events: "evList" })[tab] + ' [data-id="' + CSS.escape(id) + '"]');
   if (card) { card.scrollIntoView({ block: "center", behavior: "smooth" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 2300); }
 }
 function runSearch() {
@@ -1253,7 +1452,9 @@ function runSearch() {
   const groupsOut = [
     ["Sites", allSites().filter(s => hit(s.name, s.host, s.cat)).map(s => ({ label: s.name, sub: s.cat + " · opens in a new tab", go: () => window.open(s.url, "_blank", "noopener") }))],
     ["Applications", apps.filter(a => hit(a.title, a.institution, a.topic, a.notes, a.funding, a.contact, a.email, a.status)).map(a => ({ label: a.title, sub: a.institution + (isArch(a) ? " · archived" : "") + " · " + (a.status || "Interested") + " · deadline " + a.deadline, go: () => jump("apps", a.id) }))],
-    ["Professors", profs.filter(p => hit(p.name, p.institution, p.area, p.country, p.email1, p.email2, p.status, p.log)).map(p => ({ label: p.name, sub: [p.institution, p.country, p.status, isArch(p) ? "archived" : ""].filter(Boolean).join(" · "), go: () => jump("profs", p.id) }))]
+    ["Professors", profs.filter(p => hit(p.name, p.institution, p.area, p.country, p.email1, p.email2, p.status, p.log)).map(p => ({ label: p.name, sub: [p.institution, p.country, p.status, isArch(p) ? "archived" : ""].filter(Boolean).join(" · "), go: () => jump("profs", p.id) }))],
+    ["Events", events.filter(e => hit(e.name, e.type, e.city, e.country, e.topic, e.organizer, e.notes, e.postNotes, e.status, e.fee, e.funding)).map(e => ({ label: e.name,
+      sub: [e.type, [e.city, e.country].filter(Boolean).join(", "), fmtRange(e.start, e.end), evPast(e) ? "past" : "", isArch(e) ? "archived" : ""].filter(Boolean).join(" · "), go: () => jump("events", e.id) }))]
   ];
   let total = 0;
   for (const [title, items] of groupsOut) {
@@ -1302,11 +1503,16 @@ af("exProfs").onclick = () => downloadCsv("professors",
   profs.slice().sort((a, b) => (a.country || "").localeCompare(b.country || "") || a.institution.localeCompare(b.institution) || a.name.localeCompare(b.name)).map(p => {
     const la = apps.find(x => x.id === p.appId), fu = (p.status === "Contacted" || p.status === "Reminded") && lastContact(p) ? addDays(lastContact(p), FOLLOW_UP_DAYS) : "";
     return [p.name, p.institution, p.country, p.area, p.email1, p.email2, p.url, p.status, p.contactDate, p.reminder1, p.reminder2, fu, la ? la.title : "", isArch(p) ? "yes" : "", getLog(p).map(x => x.d + ": " + x.t).join(" | ")]; }));
+af("exEvents").onclick = () => downloadCsv("events",
+  ["Name", "Type", "City", "Country", "Start", "End", "Registration deadline", "Abstract deadline", "Fee", "Funding", "Role", "Status", "Topic", "Organiser", "URL", "Contact", "Email", "Checklist done", "Professors", "Notes", "After the event", "Archived"],
+  events.slice().sort((a, b) => a.start.localeCompare(b.start)).map(e => { const d = getDocs(e, DEFAULT_EVDOCS);
+    return [e.name, e.type, e.city, e.country, e.start, e.end, e.regDeadline, e.abstractDeadline, e.fee, e.funding, e.role, e.status, e.topic, e.organizer, e.url, e.contact, e.email,
+            d.filter(x => x.d).length + "/" + d.length, getProfIds(e).map(id => (profs.find(p => p.id === id) || {}).name).filter(Boolean).join(" | "), e.notes, e.postNotes, isArch(e) ? "yes" : ""]; }));
 af("exSites").onclick = () => downloadCsv("sites", ["Section", "Name", "URL"], allSites().map(s => [s.cat, s.name, s.url]));
 
 // ---------- Google connection dialog ----------
 const gmsg = (m, color) => { af("gMsg").style.color = color || "var(--muted)"; af("gMsg").textContent = m; };
-af("appConn").onclick = af("profConn").onclick = () => { af("gUrl").value = gurl; gmsg(""); af("connDlg").showModal(); };
+af("appConn").onclick = af("profConn").onclick = af("evConn").onclick = () => { af("gUrl").value = gurl; gmsg(""); af("connDlg").showModal(); };
 af("gCancel").onclick = () => af("connDlg").close();
 af("gOff").onclick = () => { gurl = ""; try { localStorage.removeItem(LS.url); } catch (e) {} setConn(); af("connDlg").close(); renderAll(); };
 af("gTest").onclick = async () => {
@@ -1324,15 +1530,16 @@ af("gTest").onclick = async () => {
 af("gSave").onclick = async () => {
   const u = af("gUrl").value.trim();
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return gmsg("That doesn’t look like a web app address (it should end in /exec).", "var(--danger)");
-  const isLocal = x => /^(local-|\d{12,})/.test(String(x.id)), la = apps.filter(isLocal), lp = profs.filter(isLocal);
+  const isLocal = x => /^(local-|\d{12,})/.test(String(x.id)), la = apps.filter(isLocal), lp = profs.filter(isLocal), le = events.filter(isLocal);
   gurl = u; try { localStorage.setItem(LS.url, gurl); } catch (e) {}
   af("connDlg").close();
   if (!(await sync())) return;
-  if (la.length + lp.length) {
-    if (confirm("Upload your " + (la.length + lp.length) + " locally saved item(s) to Google?")) {
+  if (la.length + lp.length + le.length) {
+    if (confirm("Upload your " + (la.length + lp.length + le.length) + " locally saved item(s) to Google?")) {
       for (const a of la) await sync(Object.assign({ action: "add", kind: "app" }, a));
       for (const p of lp) await sync(Object.assign({ action: "add", kind: "prof" }, p));
-    } else { apps.push(...la); profs.push(...lp); persist(); renderAll(); }
+      for (const x of le) await sync(Object.assign({ action: "add", kind: "event" }, x));
+    } else { apps.push(...la); profs.push(...lp); events.push(...le); persist(); renderAll(); }
   }
 };
 
