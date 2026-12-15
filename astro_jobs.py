@@ -231,6 +231,20 @@ TEMPLATE = r"""<!DOCTYPE html>
   .docrow .meta { white-space: nowrap; }
   dialog { max-height: 92vh; overflow: auto; }
   .pickbox { max-height: 140px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+  .bar.big { height: 12px; border-radius: 6px; }
+  .tdone .tt { text-decoration: line-through; opacity: .55; }
+  .trow input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  .tag { font-size: .72rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; color: #fff; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 96px; padding: 6px 4px 0; border-bottom: 1px solid var(--line); }
+  .cbar { flex: 1; min-width: 4px; border-radius: 3px 3px 0 0; background: var(--accent); }
+  .cbar.low { background: var(--danger); } .cbar.mid { background: var(--warn); } .cbar.high { background: #2a7f4f; }
+  .cbar.none { background: var(--line); height: 3px !important; }
+  .clabels { display: flex; gap: 3px; font-size: .68rem; color: var(--muted); padding: 2px 4px; }
+  .clabels span { flex: 1; min-width: 4px; text-align: center; white-space: nowrap; }
+  .stars button { border: 0; background: transparent; font-size: 1.6rem; padding: 0 2px; color: var(--line); cursor: pointer; }
+  .stars button[aria-pressed=true] { color: #f0b429; }
+  .rvgrid { display: grid; gap: 8px; margin-top: 8px; }
+  #tdQuick { flex: 1; min-width: 200px; width: auto; }
   select.filter { width: auto; min-width: 160px; max-width: 100%; padding: 8px 12px; font-size: .88rem; }
   button.ck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; padding: 0;
               border-radius: 50%; line-height: 1; font-size: .85rem; color: var(--muted); }
@@ -283,6 +297,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <div class="tabrow">
   <nav class="tabs" role="tablist">
     <button role="tab" id="t-today" aria-selected="true">Today</button>
+    <button role="tab" id="t-todo" aria-selected="false">To-do</button>
     <button role="tab" id="t-sites" aria-selected="false">Sites</button>
     <button role="tab" id="t-apps" aria-selected="false">Applications</button>
     <button role="tab" id="t-profs" aria-selected="false">Professors</button>
@@ -300,6 +315,32 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div class="chips" id="chips"></div>
     <div id="timeline"></div>
     <div id="todayBody"></div>
+  </div>
+
+  <div id="tab-todo" hidden>
+    <div class="row" style="margin:18px 0 10px">
+      <button class="small" id="tdPrev" aria-label="Previous day">◀</button>
+      <b id="tdLabel" style="min-width:200px;text-align:center"></b>
+      <button class="small" id="tdNext" aria-label="Next day">▶</button>
+      <input class="filter" type="date" id="tdPick" aria-label="Jump to a date" style="width:auto">
+      <button class="small" id="tdToday">Today</button>
+      <button class="small" id="tdTomorrow">Plan tomorrow</button>
+      <button class="small" id="tdConn">Google connection</button>
+      <a class="meta" id="lnkTodo" target="_blank" rel="noopener" hidden>Open Google Sheet ↗</a>
+      <span class="meta connLabel"></span>
+    </div>
+    <div id="tdProgress"></div>
+    <div class="row" style="margin:12px 0">
+      <input id="tdQuick" type="text" maxlength="200" placeholder="Add a task and press Enter" aria-label="New task">
+      <select class="filter" id="tdCat" aria-label="Category"></select>
+      <button class="primary" id="tdAdd">Add</button>
+      <button class="small" id="tdDetail">+ Detailed task</button>
+      <button class="small" id="tdSuggest">✨ Suggest tasks</button>
+    </div>
+    <div id="tdList"></div>
+    <div class="row" id="tdActions" style="margin:12px 0"></div>
+    <div id="tdReview"></div>
+    <div id="tdStats"></div>
   </div>
 
   <div id="tab-sites" hidden>
@@ -431,6 +472,30 @@ TEMPLATE = r"""<!DOCTYPE html>
   <div class="actions"><button id="pCancel">Cancel</button><button class="primary" id="pSave">Save</button></div>
 </dialog>
 
+<dialog id="tdDlg" aria-labelledby="tdTitle">
+  <h3 id="tdTitle">Add a task</h3>
+  <div>
+    <label for="tText">Task</label><input id="tText" type="text" maxlength="200">
+    <label for="tCat">Category</label><select id="tCat"></select>
+    <div id="tNewCatBox" hidden><label for="tNewCat">New category</label><input id="tNewCat" type="text" maxlength="40"></div>
+    <label for="tLinkKind">Link to something you saved (optional)</label>
+    <select id="tLinkKind"><option value="">Nothing</option><option value="prof">A professor</option><option value="app">An application</option><option value="event">An event</option></select>
+    <select id="tLinkItem" style="margin-top:6px" hidden></select>
+    <label for="tPri">Priority (optional)</label>
+    <select id="tPri"><option value="">None</option><option>High</option><option>Medium</option><option>Low</option></select>
+    <label for="tNote">Note (optional)</label><input id="tNote" type="text" maxlength="200">
+    <div class="err" id="tErr" role="alert"></div>
+  </div>
+  <div class="actions"><button id="tCancel2">Cancel</button><button class="primary" id="tSave2">Save</button></div>
+</dialog>
+
+<dialog id="tdSugDlg" aria-labelledby="sugTitle" style="width:min(560px,94vw)">
+  <h3 id="sugTitle">Suggested tasks</h3>
+  <p class="help" id="sugHelp"></p>
+  <div id="sugList"></div>
+  <div class="actions"><button id="sugClose">Close</button><button class="primary" id="sugAdd">Add selected</button></div>
+</dialog>
+
 <dialog id="evDlg" aria-labelledby="evTitle" style="width:min(560px,94vw)">
   <h3 id="evTitle">Add an event</h3>
   <div>
@@ -504,6 +569,8 @@ TEMPLATE = r"""<!DOCTYPE html>
     <button class="primary" id="exApps">Applications (.csv)</button>
     <button class="primary" id="exProfs">Professors (.csv)</button>
     <button class="primary" id="exEvents">Events (.csv)</button>
+    <button class="primary" id="exTodo">To-do history (.csv)</button>
+    <button class="primary" id="exReviews">Day reviews (.csv)</button>
     <button class="primary" id="exSites">Sites (.csv)</button>
   </div>
   <div class="actions"><button id="expClose">Close</button></div>
@@ -804,7 +871,7 @@ function selectOf(values, current, label, onchange, prefix) {
 }
 
 // ---------- tabs ----------
-const TABS = ["today", "sites", "apps", "profs", "events"];
+const TABS = ["today", "todo", "sites", "apps", "profs", "events"];
 function showTab(t) {
   if (t === "today") renderToday();
   for (const n of TABS) { af("tab-" + n).hidden = n !== t; af("t-" + n).setAttribute("aria-selected", n === t); }
@@ -813,8 +880,8 @@ function showTab(t) {
 TABS.forEach(n => af("t-" + n).onclick = () => showTab(n));
 
 // ---------- storage + Google link ----------
-const LS = { apps: "astroJobsApps.v1", profs: "astroJobsProfs.v1", events: "astroJobsEvents.v1", url: "astroJobsGoogleUrl.v1" };
-let apps = [], profs = [], events = [], gurl = "", sheetUrls = {};
+const LS = { apps: "astroJobsApps.v1", profs: "astroJobsProfs.v1", events: "astroJobsEvents.v1", todos: "astroJobsTodos.v1", reviews: "astroJobsReviews.v1", url: "astroJobsGoogleUrl.v1" };
+let apps = [], profs = [], events = [], todos = [], reviews = [], gurl = "", sheetUrls = {};
 const SKEY = "astroJobsSettings.v1";
 let settings = {};
 try { settings = JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) {}
@@ -824,13 +891,15 @@ try {
   apps = JSON.parse(localStorage.getItem(LS.apps) || "[]");
   profs = JSON.parse(localStorage.getItem(LS.profs) || "[]");
   events = JSON.parse(localStorage.getItem(LS.events) || "[]");
+  todos = JSON.parse(localStorage.getItem(LS.todos) || "[]");
+  reviews = JSON.parse(localStorage.getItem(LS.reviews) || "[]");
   gurl = localStorage.getItem(LS.url) || "";
 } catch (e) {}
-const persist = () => { try { localStorage.setItem(LS.apps, JSON.stringify(apps)); localStorage.setItem(LS.profs, JSON.stringify(profs)); localStorage.setItem(LS.events, JSON.stringify(events)); } catch (e) {} };
+const persist = () => { try { localStorage.setItem(LS.apps, JSON.stringify(apps)); localStorage.setItem(LS.profs, JSON.stringify(profs)); localStorage.setItem(LS.events, JSON.stringify(events)); localStorage.setItem(LS.todos, JSON.stringify(todos)); localStorage.setItem(LS.reviews, JSON.stringify(reviews)); } catch (e) {} };
 function setConn(msg) {
   const txt = msg || (gurl ? "Synced with your Google Sheets and Calendar." : "Not connected to Google: data is saved only in this browser.");
   document.querySelectorAll(".connLabel").forEach(e => e.textContent = txt);
-  for (const [id, k] of [["lnkApps", "applications"], ["lnkProfs", "professors"], ["lnkEvents", "events"]]) {
+  for (const [id, k] of [["lnkApps", "applications"], ["lnkProfs", "professors"], ["lnkEvents", "events"], ["lnkTodo", "todo"]]) {
     const a = af(id); a.hidden = !(gurl && sheetUrls[k]); if (sheetUrls[k]) a.href = sheetUrls[k];
   }
 }
@@ -869,13 +938,13 @@ async function sync(payload) {
   try {
     const d = await call(gurl, payload ? { payload: JSON.stringify(payload) } : {});
     if (!d || d.error) throw new Error(d && d.error ? d.error : "bad reply");
-    apps = d.applications; profs = d.professors; if (d.events) events = d.events; sheetUrls = d.urls || {};
+    apps = d.applications; profs = d.professors; if (d.events) events = d.events; if (d.todos) todos = d.todos; if (d.reviews) reviews = d.reviews; sheetUrls = d.urls || {};
     let missing = [];
     if (d.settings) { missing = Object.keys(settings).filter(k => !(k in d.settings)); Object.assign(settings, d.settings); keepSettings(); }
     const needPush = adoptSites(d) && !(payload && payload.action === "siteSet");   // never loop on our own upload
     persist(); setConn(); renderAll();
-    if (!(d.schema && d.schema.prof && d.schema.prof.includes("log") && d.schema.app && d.schema.app.includes("archived") && d.schema.event))
-      setConn("Your Google script is out of date, so newer fields (country, documents, log, archive, events…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
+    if (!(d.schema && d.schema.prof && d.schema.prof.includes("log") && d.schema.app && d.schema.app.includes("archived") && d.schema.event && d.schema.todo))
+      setConn("Your Google script is out of date, so newer fields (country, documents, log, archive, events, to-do…) cannot be saved yet. Open Apps Script, paste the latest apps_script.gs and deploy a New version.");
     if (needPush) {
       state.dirty = false; save();
       const full = { action: "siteSet", kind: "sites", custom: state.custom, hidden: state.hidden, checked: state.checked || {} };
@@ -908,14 +977,14 @@ function siteOp(payload) {
 async function remote(payload, localFn) { if (await sync(payload)) return; localFn(); persist(); renderAll(); }
 async function addItem(kind, rec) {
   if (await sync(Object.assign({ action: "add", kind }, rec))) return;
-  ({ app: apps, prof: profs, event: events })[kind].push(Object.assign({ id: "local-" + Date.now() + Math.random().toString(36).slice(2, 6), eventId: "" }, rec));
+  ({ app: apps, prof: profs, event: events, todo: todos })[kind].push(Object.assign({ id: "local-" + Date.now() + Math.random().toString(36).slice(2, 6), eventId: "" }, rec));
   persist(); renderAll();
 }
 const change = (kind, action, item, fields) => remote(Object.assign({ action, kind, id: item.id }, fields || {}), () => {
-  if (action === "delete") { if (kind === "app") apps = apps.filter(x => x !== item); else if (kind === "event") events = events.filter(x => x !== item); else profs = profs.filter(x => x !== item); }
+  if (action === "delete") { if (kind === "app") apps = apps.filter(x => x !== item); else if (kind === "event") events = events.filter(x => x !== item); else if (kind === "todo") todos = todos.filter(x => x !== item); else profs = profs.filter(x => x !== item); }
   else Object.assign(item, fields);
 });
-const renderAll = () => { renderApps(); renderProfs(); renderEvents(); renderToday(); };
+const renderAll = () => { renderApps(); renderProfs(); renderEvents(); renderTodo(); renderToday(); };
 
 // ---------- 30-day timeline ----------
 function renderTimeline() {
@@ -1019,6 +1088,13 @@ function renderToday() {
       sec.appendChild(row);
     }
   }
+  const tToday = todos.filter(t => t.date === todayStr()), tDone = tToday.filter(isDone).length;
+  if (tToday.length) {
+    const ts = section("To-do for today", tDone + "/" + tToday.length), bar = el("div", "bar big"), fill = el("i");
+    fill.style.width = Math.round(tDone * 100 / tToday.length) + "%"; bar.appendChild(fill); ts.appendChild(bar);
+    for (const t of tToday.filter(x => !isDone(x)).slice(0, 5)) { const r = el("div", "trow"); r.append(el("span", "grow", t.text), el("span", "tag", t.category)); r.lastChild.style.background = catColor(t.category); ts.appendChild(r); }
+    const go = el("button", "small", "Open to-do"); go.style.marginTop = "6px"; go.onclick = () => showTab("todo"); ts.appendChild(go);
+  } else if (new Date().getHours() >= 18) { const r = el("p", "meta", "Nothing planned for tomorrow yet? Open the To-do tab and plan it."); body.insertBefore(r, body.firstChild); }
   const sec = section("Sites");
   const row = el("div", "trow");
   if (left.length) {
@@ -1380,6 +1456,210 @@ af("tSave").onclick = () => {
   saveSetting("templates", t); af("tplDlg").close(); if (mailProf) draft();
 };
 
+// ---------- to-do ----------
+const TD_CATS = ["Professor", "Application", "Event", "Project", "Reading", "Other"];
+const CAT_COLORS = ["#2f4cdd", "#0f8b8d", "#d6336c", "#7a4fc7", "#c2761a", "#2a7f4f", "#a63d8e", "#3b6ea5"];
+const catColor = c => { const i = TD_CATS.indexOf(c); if (i >= 0) return CAT_COLORS[i]; let h = 0; for (const ch of c) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return CAT_COLORS[h % CAT_COLORS.length]; };
+const TKEY = "astroJobsTodoPrefs.v1", todoPrefs = { target: 70, cats: [] };
+try { Object.assign(todoPrefs, JSON.parse(localStorage.getItem(TKEY) || "{}")); } catch (e) {}
+const saveTodoPrefs = () => { try { localStorage.setItem(TKEY, JSON.stringify(todoPrefs)); } catch (e) {} };
+let tdDate = null, tdRange = 7, tdEditing = null, tdLastDay = todayStr(), tdStatsOpen = false, tdRating = 0, tdQuickCat = "Other";
+const curDay = () => tdDate || todayStr();
+const isDone = t => t.done === "1" || t.done === 1 || t.done === true;
+const dayTasks = d => todos.filter(t => t.date === d);
+const catList = () => { const seen = new Set(), out = []; TD_CATS.concat(todoPrefs.cats || [], groups(todos, "category").map(g => g.label)).forEach(c => { if (c && !seen.has(key(c))) { seen.add(key(c)); out.push(c); } }); return out; };
+const dayStat = d => { const l = dayTasks(d), n = l.filter(isDone).length; return { total: l.length, done: n, pct: l.length ? Math.round(n * 100 / l.length) : null }; };
+function taskLink(t) {
+  const L = { prof: [profs, "profs", x => x.name], app: [apps, "apps", x => x.title], event: [events, "events", x => x.name] }[t.linkKind];
+  const item = L && L[0].find(x => x.id === t.linkId); return item ? { label: L[2](item), go: () => jump(L[1], item.id) } : null;
+}
+function toggleTask(t, on) {
+  change("todo", "update", t, { done: on ? "1" : "", doneAt: on ? new Date().toISOString() : "" });
+  if (!on) return;
+  const day = todayStr();
+  if (t.linkKind === "prof") {
+    const p = profs.find(x => x.id === t.linkId); if (!p) return;
+    if ((!p.status || p.status === "Not contacted") && confirm("Mark " + p.name + " as Contacted today?"))
+      change("prof", "update", p, { status: "Contacted", contactDate: day }).then(() => logAdd(p, { d: day, t: "Contacted (from to-do)" }));
+    else if ((p.status === "Reminder needed" || p.status === "Contacted" || p.status === "Reminded") && confirm("Log today as a reminder to " + p.name + "?")) {
+      const second = !!p.reminder1;
+      change("prof", "update", p, Object.assign({ status: "Reminded" }, second ? { reminder2: day } : { reminder1: day })).then(() => logAdd(p, { d: day, t: second ? "Sent reminder 2 (from to-do)" : "Sent reminder 1 (from to-do)" }));
+    }
+  }
+  if (t.linkKind === "app") {
+    const a = apps.find(x => x.id === t.linkId);
+    if (a && (a.status === "Interested" || a.status === "Preparing") && confirm('Mark "' + a.title + '" as Submitted?')) { celebrate(); change("app", "update", a, { status: "Submitted" }); }
+  }
+}
+const addTask = (text, category, extra, day) => addItem("todo", Object.assign({ date: day || curDay(), text, category: category || "Other", linkKind: "", linkId: "", priority: "", note: "", done: "", doneAt: "", postponed: "0" }, extra || {}));
+function renderTodo() {
+  const day = curDay(), t0 = todayStr();
+  af("tdLabel").textContent = (day === t0 ? "Today · " : day === addDays(t0, 1) ? "Tomorrow · " : day === addDays(t0, -1) ? "Yesterday · " : "") + fmtD(day, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  af("tdPick").value = day;
+  const cats = catList(); tdQuickCat = cats.includes(tdQuickCat) ? tdQuickCat : "Other";
+  const cs = af("tdCat"); cs.innerHTML = ""; cats.forEach(c => { const o = el("option", "", c); o.value = c; cs.appendChild(o); });
+  const nw = el("option", "", "＋ New category…"); nw.value = "__new__"; cs.appendChild(nw); cs.value = tdQuickCat;
+  const PR = { High: 0, Medium: 1, Low: 2 };
+  const list = dayTasks(day).map((t, i) => ({ t, i })).sort((a, b) => isDone(a.t) - isDone(b.t) || (PR[a.t.priority] ?? 3) - (PR[b.t.priority] ?? 3) || a.i - b.i).map(x => x.t);
+  const total = list.length, done = list.filter(isDone).length, pct = total ? Math.round(done * 100 / total) : 0;
+  const pg = af("tdProgress"); pg.innerHTML = "";
+  pg.appendChild(el("div", "meta", total ? done + " of " + total + " done · " + pct + "%" + (pct === 100 ? " 🎉" : "") : "No tasks planned for this day yet."));
+  const bar = el("div", "bar big"), fill = el("i"); fill.style.width = pct + "%"; bar.appendChild(fill); pg.appendChild(bar);
+  const byCat = groups(list, "category");
+  if (byCat.length > 1) { const r = el("div", "row"); r.style.marginTop = "6px"; byCat.forEach(c => { const l = list.filter(x => x.category === c.label); const g = el("span", "tag", c.label + " " + l.filter(isDone).length + "/" + l.length); g.style.background = catColor(c.label); r.appendChild(g); }); pg.appendChild(r); }
+
+  const box = af("tdList"); box.innerHTML = "";
+  if (!total) box.appendChild(el("p", "meta", "Type a task above, or use “Suggest tasks” to pick from your professors, applications and events."));
+  for (const t of list) {
+    const row = el("div", "trow" + (isDone(t) ? " tdone" : "")), cb = el("input"); cb.type = "checkbox"; cb.checked = isDone(t); cb.setAttribute("aria-label", "Done: " + t.text);
+    cb.onchange = () => toggleTask(t, cb.checked);
+    const g = el("div", "grow"), tt = el("div", "tt", t.text); g.appendChild(tt);
+    const lk = taskLink(t); if (lk) { const b = el("button", "small", "→ " + lk.label); b.style.marginTop = "4px"; b.onclick = lk.go; g.appendChild(b); }
+    if (t.note) g.appendChild(el("div", "meta", t.note));
+    const cat = el("span", "tag", t.category); cat.style.background = catColor(t.category);
+    row.append(cb, g, cat);
+    if (t.priority) row.appendChild(el("span", "badge" + (t.priority === "High" ? " soon" : t.priority === "Medium" ? " warn" : ""), t.priority));
+    if (Number(t.postponed) > 0) row.appendChild(el("span", "badge warn", "postponed " + t.postponed + "×"));
+    const ed = el("button", "small", "Edit"); ed.onclick = () => openTask(t);
+    const rm = el("button", "small", "×"); rm.title = "Delete task"; rm.setAttribute("aria-label", "Delete " + t.text); rm.onclick = () => change("todo", "delete", t);
+    row.append(ed, rm); box.appendChild(row);
+  }
+  const act = af("tdActions"); act.innerHTML = "";
+  const open = list.filter(x => !isDone(x));
+  if (open.length) {
+    const target = day < t0 ? t0 : addDays(day, 1), c = el("button", "small", "Carry over " + open.length + " unfinished → " + (target === t0 ? "today" : target === addDays(t0, 1) ? "tomorrow" : target));
+    c.onclick = () => remote({ action: "todoMove", kind: "todo", ids: open.map(x => x.id), to: target }, () => open.forEach(x => { x.date = target; x.postponed = String((Number(x.postponed) || 0) + 1); }));
+    const cu = el("button", "small", "Clear unfinished"); cu.onclick = () => { if (confirm("Delete the " + open.length + " unfinished task(s) of this day?")) remote({ action: "todoClear", kind: "todo", date: day, mode: "unfinished" }, () => { todos = todos.filter(x => !(x.date === day && !isDone(x))); }); };
+    act.append(c, cu);
+  }
+  if (done) { const ct = el("button", "small", "Clear ticks"); ct.onclick = () => remote({ action: "todoClear", kind: "todo", date: day, mode: "ticks" }, () => list.forEach(x => { x.done = ""; x.doneAt = ""; })); act.appendChild(ct); }
+  renderReview(day); renderTodoStats();
+}
+function renderReview(day) {
+  const box = af("tdReview"); box.innerHTML = "";
+  const rv = reviews.find(r => r.date === day) || {}, det = el("details", "docs"); det.open = !!rv.date || day === todayStr();
+  det.appendChild(el("summary", "", "Day review" + (rv.rating ? " · " + "★".repeat(Number(rv.rating)) : "")));
+  tdRating = Number(rv.rating) || 0;
+  const stars = el("div", "stars"), btns = [1, 2, 3, 4, 5].map(n => { const b = el("button", "", "★"); b.type = "button"; b.setAttribute("aria-label", n + " star" + (n > 1 ? "s" : ""));
+    b.onclick = () => { tdRating = tdRating === n ? 0 : n; btns.forEach((x, i) => x.setAttribute("aria-pressed", i < tdRating)); }; stars.appendChild(b); return b; });
+  btns.forEach((x, i) => x.setAttribute("aria-pressed", i < tdRating));
+  const good = el("textarea"), imp = el("textarea"); good.placeholder = "What went well today?"; imp.placeholder = "What should I improve?"; good.value = rv.good || ""; imp.value = rv.improve || ""; good.maxLength = imp.maxLength = 400;
+  const nx = (rv.next || "").split(" | "), nin = [0, 1, 2].map(i => { const x = el("input"); x.type = "text"; x.maxLength = 120; x.placeholder = "Top " + (i + 1) + " for tomorrow"; x.value = nx[i] || ""; return x; });
+  const save = el("button", "primary", "Save review"), toTom = el("button", "small", "Add top 3 to tomorrow’s list");
+  const payload = () => ({ action: "reviewSet", kind: "review", date: day, rating: String(tdRating || ""), good: good.value.trim(), improve: imp.value.trim(), next: nin.map(x => x.value.trim()).filter(Boolean).join(" | ") });
+  const keep = () => { const r = payload(); return remote(r, () => { const i = reviews.findIndex(x => x.date === day); if (i >= 0) Object.assign(reviews[i], r); else reviews.push(Object.assign({ id: "local-" + Date.now() }, r)); }); };
+  save.onclick = async () => { await keep(); toast("Review saved."); };
+  toTom.onclick = async () => { await keep(); const tom = addDays(day, 1); for (const x of nin.map(i => i.value.trim()).filter(Boolean)) await addTask(x, "Other", {}, tom); toast("Added to " + fmtD(tom, { day: "numeric", month: "short" }) + "."); };
+  const g = el("div", "rvgrid"); g.append(stars, good, imp, ...nin); const r = el("div", "row"); r.append(save, toTom); r.style.marginTop = "8px";
+  det.append(g, r); box.appendChild(det);
+}
+function renderTodoStats() {
+  const box = af("tdStats"); box.innerHTML = "";
+  const det = el("details", "docs"); det.open = tdStatsOpen; det.style.marginTop = "14px"; det.ontoggle = () => { tdStatsOpen = det.open; };
+  det.appendChild(el("summary", "", "Progress & analysis"));
+  const ctl = el("div", "row"); ctl.style.margin = "8px 0";
+  const rg = el("select", "filter"), tg = el("select", "filter");
+  [7, 14, 30].forEach(n => { const o = el("option", "", "Last " + n + " days"); o.value = n; rg.appendChild(o); }); rg.value = tdRange; rg.onchange = () => { tdRange = Number(rg.value); renderTodoStats(); };
+  [50, 70, 80, 100].forEach(n => { const o = el("option", "", "Streak target: " + n + "%"); o.value = n; tg.appendChild(o); }); tg.value = todoPrefs.target; tg.onchange = () => { todoPrefs.target = Number(tg.value); saveTodoPrefs(); renderTodoStats(); };
+  ctl.append(rg, tg); det.appendChild(ctl);
+  const t0 = todayStr(), days = Array.from({ length: tdRange }, (_, i) => addDays(t0, i - (tdRange - 1))), st = days.map(d => Object.assign({ d }, dayStat(d)));
+  const planned = st.filter(x => x.total), avg = planned.length ? Math.round(planned.reduce((a, x) => a + x.pct, 0) / planned.length) : null;
+  let streak = 0; for (let i = days.length - 1; i >= 0; i--) { const x = st[i]; if (x.total && x.pct >= todoPrefs.target) streak++; else if (i === days.length - 1 && x.pct !== 100) continue; else break; }
+  const chart = el("div", "chart"), labels = el("div", "clabels");
+  st.forEach((x, i) => { const b = el("div", "cbar " + (x.total ? (x.pct >= 80 ? "high" : x.pct >= 50 ? "mid" : "low") : "none")); b.style.height = (x.total ? Math.max(x.pct, 4) : 3) + "%";
+    b.title = fmtD(x.d, { weekday: "short", day: "numeric", month: "short" }) + ": " + (x.total ? x.done + "/" + x.total + " (" + x.pct + "%)" : "nothing planned"); chart.appendChild(b);
+    labels.appendChild(el("span", "", tdRange <= 14 || i % 5 === 0 || i === st.length - 1 ? String(Number(x.d.slice(8))) : "")); });
+  det.append(chart, labels);
+  const chips = el("div", "chips"), chip = (v, l) => { const c = el("div", "chip"); c.append(el("b", "", String(v)), el("span", "", l)); chips.appendChild(c); };
+  chip(avg === null ? "–" : avg + "%", "average completion"); chip(planned.length + "/" + tdRange, "days planned");
+  if (planned.length) { const best = planned.reduce((a, x) => x.pct > a.pct ? x : a), worst = planned.reduce((a, x) => x.pct < a.pct ? x : a);
+    chip(best.pct + "%", "best · " + fmtD(best.d, { day: "numeric", month: "short" })); chip(worst.pct + "%", "lowest · " + fmtD(worst.d, { day: "numeric", month: "short" })); }
+  chip(streak, "day streak (≥ " + todoPrefs.target + "%)");
+  const rts = reviews.filter(r => days.includes(r.date) && Number(r.rating)); if (rts.length) chip((rts.reduce((a, r) => a + Number(r.rating), 0) / rts.length).toFixed(1) + " ★", "average day rating");
+  det.appendChild(chips);
+  const inRange = todos.filter(t => days.includes(t.date)), cat = groups(inRange, "category");
+  if (cat.length) { det.appendChild(el("h2", "", "By category")); cat.forEach(c => { const l = inRange.filter(t => t.category === c.label), d = l.filter(isDone).length, p = Math.round(d * 100 / l.length);
+    const r = el("div", "trow"), b = el("div", "bar"), f = el("i"); f.style.width = p + "%"; f.style.background = catColor(c.label); b.style.flex = "1"; b.style.minWidth = "80px"; b.appendChild(f);
+    r.append(el("span", "", c.label), b, el("span", "meta", d + "/" + l.length + " · " + p + "%")); det.appendChild(r); }); }
+  const pp = inRange.filter(t => Number(t.postponed) > 0).sort((a, b) => Number(b.postponed) - Number(a.postponed)).slice(0, 5);
+  if (pp.length) { det.appendChild(el("h2", "", "Most postponed")); pp.forEach(t => { const r = el("div", "trow"); r.append(el("span", "grow", t.text), el("span", "badge warn", t.postponed + "×")); det.appendChild(r); }); }
+  det.appendChild(el("p", "meta", "Based on the last 60 days saved in the dashboard. Your Google Sheet keeps the full history."));
+  box.appendChild(det);
+}
+af("tdPrev").onclick = () => { tdDate = addDays(curDay(), -1); renderTodo(); };
+af("tdNext").onclick = () => { tdDate = addDays(curDay(), 1); renderTodo(); };
+af("tdToday").onclick = () => { tdDate = null; renderTodo(); };
+af("tdTomorrow").onclick = () => { tdDate = addDays(todayStr(), 1); renderTodo(); af("tdQuick").focus(); };
+af("tdPick").onchange = () => { if (af("tdPick").value) { tdDate = af("tdPick").value === todayStr() ? null : af("tdPick").value; renderTodo(); } };
+af("tdCat").onchange = () => {
+  if (af("tdCat").value === "__new__") { const n = (prompt("New category name:") || "").trim(); if (n) { todoPrefs.cats = (todoPrefs.cats || []).concat([n]); saveTodoPrefs(); tdQuickCat = n; } }
+  else tdQuickCat = af("tdCat").value; renderTodo();
+};
+const quickAdd = async () => { const t = af("tdQuick").value.trim(); if (!t) return; af("tdQuick").value = ""; await addTask(t, tdQuickCat); af("tdQuick").focus(); };
+af("tdAdd").onclick = quickAdd; af("tdQuick").onkeydown = e => { if (e.key === "Enter") quickAdd(); };
+function fillLinkItems(kind, selected) {
+  const s = af("tLinkItem"); s.innerHTML = ""; s.hidden = !kind; if (!kind) return;
+  const src = { prof: liveProfs().map(p => [p.id, p.name + (p.institution ? " (" + p.institution + ")" : "")]), app: liveApps().map(a => [a.id, a.title + " (" + a.institution + ")"]), event: liveEvents().map(e => [e.id, e.name])}[kind];
+  src.sort((a, b) => a[1].localeCompare(b[1])).forEach(([v, l]) => { const o = el("option", "", l); o.value = v; s.appendChild(o); });
+  if (!src.length) { const o = el("option", "", "(none saved yet)"); o.value = ""; s.appendChild(o); } if (selected) s.value = selected;
+}
+af("tLinkKind").onchange = () => fillLinkItems(af("tLinkKind").value);
+af("tCat").onchange = () => { const o = af("tCat").value === OTHER; af("tNewCatBox").hidden = !o; if (o) af("tNewCat").focus(); };
+function openTask(t) {
+  tdEditing = t || null; af("tdTitle").textContent = t ? "Edit task" : "Add a task"; af("tErr").textContent = "";
+  af("tText").value = t ? t.text : af("tdQuick").value.trim(); fillPick("tCat", "tNewCatBox", catList(), t ? t.category : tdQuickCat, ""); af("tNewCat").value = "";
+  af("tLinkKind").value = t ? (t.linkKind || "") : ""; fillLinkItems(af("tLinkKind").value, t && t.linkId);
+  af("tPri").value = t ? (t.priority || "") : ""; af("tNote").value = t ? (t.note || "") : ""; af("tdDlg").showModal(); af("tText").focus();
+}
+af("tdDetail").onclick = () => openTask(null); af("tCancel2").onclick = () => af("tdDlg").close();
+af("tSave2").onclick = async () => {
+  const v = id => af(id).value.trim(); if (!v("tText")) return af("tErr").textContent = "Write the task.";
+  let cat = af("tCat").value === OTHER ? v("tNewCat") : af("tCat").value; if (!cat) return af("tErr").textContent = "Type the new category.";
+  cat = catList().find(c => key(c) === key(cat)) || cat; if (!catList().includes(cat)) { todoPrefs.cats = (todoPrefs.cats || []).concat([cat]); saveTodoPrefs(); }
+  const kind = af("tLinkKind").value, rec = { text: v("tText"), category: cat, linkKind: kind, linkId: kind ? af("tLinkItem").value : "", priority: af("tPri").value, note: v("tNote") };
+  tdQuickCat = cat; af("tdDlg").close();
+  if (tdEditing) await change("todo", "update", tdEditing, rec); else { af("tdQuick").value = ""; await addTask(rec.text, rec.category, rec); }
+};
+function suggestions(day) {
+  const have = new Set(dayTasks(day).map(t => t.linkKind + ":" + t.linkId + ":" + t.text)), out = [];
+  const add = (text, category, linkKind, linkId, why) => { if (!have.has(linkKind + ":" + linkId + ":" + text)) out.push({ text, category, linkKind, linkId, why }); };
+  let nc = 0;
+  for (const p of liveProfs()) {
+    if (needsFollowUp(p)) add((p.status === "Reminder needed" ? "Send a reminder to " : "Follow up with ") + p.name, "Professor", "prof", p.id, p.status === "Reminder needed" ? "reminder needed" : sinceContact(p) + " days without a reply");
+    else if ((!p.status || p.status === "Not contacted") && nc++ < 8) add("Contact " + p.name, "Professor", "prof", p.id, "not contacted yet");
+  }
+  for (const a of liveApps()) {
+    if (!CLOSED.includes(a.status) && a.deadline) { const n = daysLeft(a.deadline); if (n >= 0 && n <= 14) add((a.status === "Preparing" ? "Finish and submit: " : "Work on: ") + a.title, "Application", "app", a.id, "deadline in " + n + " day" + (n === 1 ? "" : "s")); }
+    if (!CLOSED.includes(a.status) && a.lorStatus === "Pending" && a.lorDeadline) { const n = daysLeft(a.lorDeadline); if (n >= 0 && n <= 14) add("Chase the LoR for " + a.title, "Application", "app", a.id, "LoR due in " + n + " days"); }
+    if (a.interview && !["Skipped", "Rejected"].includes(a.status)) { const n = daysLeft(a.interview); if (n >= 0 && n <= 14) add("Prepare for the interview: " + a.title, "Application", "app", a.id, "interview in " + n + " days"); }
+  }
+  for (const e of liveEvents()) if (evEarly(e)) {
+    if (e.regDeadline) { const n = daysLeft(e.regDeadline); if (n >= 0 && n <= 14) add("Register for " + e.name, "Event", "event", e.id, "registration closes in " + n + " days"); }
+    if (e.role !== "Attending" && e.abstractDeadline) { const n = daysLeft(e.abstractDeadline); if (n >= 0 && n <= 14) add("Submit the abstract for " + e.name, "Event", "event", e.id, "abstract due in " + n + " days"); }
+  }
+  return out;
+}
+let sugItems = [];
+af("tdSuggest").onclick = () => {
+  const day = curDay(); sugItems = suggestions(day); const box = af("sugList"); box.innerHTML = "";
+  af("sugHelp").textContent = sugItems.length ? "Tick the ones to add to " + fmtD(day, { weekday: "long", day: "numeric", month: "short" }) + "." : "Nothing to suggest right now: no follow-ups, near deadlines or open registrations that aren’t already on this day’s list.";
+  sugItems.forEach((x, i) => { const l = el("label", "docrow"), cb = el("input"); cb.type = "checkbox"; cb.dataset.i = i; const t = el("span", "", x.text); t.appendChild(el("small", "meta", "  · " + x.why)); l.append(cb, t); box.appendChild(l); });
+  af("sugAdd").hidden = !sugItems.length; af("tdSugDlg").showModal();
+};
+af("sugClose").onclick = () => af("tdSugDlg").close();
+af("sugAdd").onclick = async () => {
+  const picks = [...af("sugList").querySelectorAll("input:checked")].map(c => sugItems[Number(c.dataset.i)]); af("tdSugDlg").close();
+  for (const x of picks) await addTask(x.text, x.category, { linkKind: x.linkKind, linkId: x.linkId });
+  if (picks.length) toast(picks.length + " task" + (picks.length > 1 ? "s" : "") + " added.");
+};
+const dayTick = () => { const t = todayStr(); if (t !== tdLastDay) { tdLastDay = t; renderTodo(); renderToday(); } };
+setInterval(dayTick, 60000); document.addEventListener("visibilitychange", () => { if (!document.hidden) dayTick(); });
+const tdKey = t => (t.date || "") + (t.text || "");
+af("exTodo").onclick = () => downloadCsv("todo-history", ["Date", "Task", "Category", "Priority", "Done", "Done at", "Postponed", "Linked to", "Note"],
+  todos.slice().sort((a, b) => a.date.localeCompare(b.date)).map(t => { const l = taskLink(t); return [t.date, t.text, t.category, t.priority, isDone(t) ? "yes" : "no", t.doneAt, t.postponed, l ? l.label : "", t.note]; }));
+af("exReviews").onclick = () => downloadCsv("day-reviews", ["Date", "Rating", "Went well", "To improve", "Top 3 for tomorrow"],
+  reviews.slice().sort((a, b) => a.date.localeCompare(b.date)).map(r => [r.date, r.rating, r.good, r.improve, r.next]));
+
 // ---------- events ----------
 const DEFAULT_TYPES = ["Conference", "Workshop", "Seminar / talk", "Summer school", "Webinar"];
 const DEFAULT_EVDOCS = ["Abstract", "Registration", "Travel", "Accommodation", "Visa", "Poster or slides"];
@@ -1587,7 +1867,7 @@ af("exSites").onclick = () => downloadCsv("sites", ["Section", "Name", "URL"], a
 
 // ---------- Google connection dialog ----------
 const gmsg = (m, color) => { af("gMsg").style.color = color || "var(--muted)"; af("gMsg").textContent = m; };
-af("appConn").onclick = af("profConn").onclick = af("evConn").onclick = () => { af("gUrl").value = gurl; gmsg(""); af("connDlg").showModal(); };
+af("appConn").onclick = af("profConn").onclick = af("evConn").onclick = af("tdConn").onclick = () => { af("gUrl").value = gurl; gmsg(""); af("connDlg").showModal(); };
 af("gCancel").onclick = () => af("connDlg").close();
 af("gOff").onclick = () => { gurl = ""; try { localStorage.removeItem(LS.url); } catch (e) {} setConn(); af("connDlg").close(); renderAll(); };
 af("gTest").onclick = async () => {
@@ -1605,16 +1885,17 @@ af("gTest").onclick = async () => {
 af("gSave").onclick = async () => {
   const u = af("gUrl").value.trim();
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return gmsg("That doesn’t look like a web app address (it should end in /exec).", "var(--danger)");
-  const isLocal = x => /^(local-|\d{12,})/.test(String(x.id)), la = apps.filter(isLocal), lp = profs.filter(isLocal), le = events.filter(isLocal);
+  const isLocal = x => /^(local-|\d{12,})/.test(String(x.id)), la = apps.filter(isLocal), lp = profs.filter(isLocal), le = events.filter(isLocal), lt = todos.filter(isLocal);
   gurl = u; try { localStorage.setItem(LS.url, gurl); } catch (e) {}
   af("connDlg").close();
   if (!(await sync())) return;
-  if (la.length + lp.length + le.length) {
-    if (confirm("Upload your " + (la.length + lp.length + le.length) + " locally saved item(s) to Google?")) {
+  if (la.length + lp.length + le.length + lt.length) {
+    if (confirm("Upload your " + (la.length + lp.length + le.length + lt.length) + " locally saved item(s) to Google?")) {
       for (const a of la) await sync(Object.assign({ action: "add", kind: "app" }, a));
       for (const p of lp) await sync(Object.assign({ action: "add", kind: "prof" }, p));
       for (const x of le) await sync(Object.assign({ action: "add", kind: "event" }, x));
-    } else { apps.push(...la); profs.push(...lp); events.push(...le); persist(); renderAll(); }
+      for (const x of lt) await sync(Object.assign({ action: "add", kind: "todo" }, x));
+    } else { apps.push(...la); profs.push(...lp); events.push(...le); todos.push(...lt); persist(); renderAll(); }
   }
 };
 

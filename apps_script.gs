@@ -27,6 +27,8 @@
  *    the LoR Submitted / Not required.
  *  - Your Sites tab (added/removed sites, edited links, "checked today" marks)
  *    is saved here too, so it is the same on every device.
+ *  - A morning to-do email at about 5 AM with the day's tasks and yesterday's score.
+ *    (Run setup again once to install it; check Project Settings > Time zone.)
  *  - A Monday morning summary email: the next 14 days, applications waiting for
  *    an outcome, offers, and professors who have not replied. (Run setup again
  *    once to install this weekly trigger.)
@@ -57,12 +59,22 @@ const CLOSED = ['Submitted', 'Interview', 'Offer', 'Waitlisted', 'Rejected', 'Sk
 const CONF_EVENT_FIELDS = ['name', 'city', 'country', 'start', 'end', 'regDeadline', 'abstractDeadline', 'status', 'role', 'archived', 'url', 'topic', 'email'];
 const EV_EARLY = ['Interested', 'Planning to attend'];
 
+const TODO_HOUR = 5;   // morning to-do email, about 5 AM (Google runs it sometime in that hour)
+
 const CFG = {
   app: {
     prop: 'APP_SHEET_ID', title: 'Astro - Applications', tab: 'Applications',
     head: ['id', 'title', 'institution', 'topic', 'deadline', 'url', 'contact', 'email',
            'otherLink', 'notes', 'status', 'lorStatus', 'lorDeadline', 'eventId', 'lorEventId',
            'priority', 'funding', 'interview', 'docs', 'interviewEventId', 'archived']
+  },
+  todo: {
+    prop: 'TODO_SHEET_ID', title: 'Astro - To-do', tab: 'To-do',
+    head: ['id', 'date', 'text', 'category', 'linkKind', 'linkId', 'priority', 'note', 'done', 'doneAt', 'postponed']
+  },
+  review: {                       // second tab inside the To-do workbook
+    book: 'todo', tab: 'Reviews',
+    head: ['id', 'date', 'rating', 'good', 'improve', 'next']
   },
   event: {
     prop: 'EVENT_SHEET_ID', title: 'Astro - Events', tab: 'Events',
@@ -82,13 +94,17 @@ function setup() {
   sheet_('app');
   sheet_('prof');
   sheet_('event');
+  sheet_('todo');
+  sheet_('review');
   ScriptApp.getProjectTriggers()
-    .filter(t => ['dailyDigest', 'weeklySummary'].includes(t.getHandlerFunction()))
+    .filter(t => ['dailyDigest', 'weeklySummary', 'morningTodo'].includes(t.getHandlerFunction()))
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailyDigest').timeBased().everyDays(1).atHour(DIGEST_HOUR).create();
+  ScriptApp.newTrigger('morningTodo').timeBased().everyDays(1).atHour(TODO_HOUR).create();
   ScriptApp.newTrigger('weeklySummary').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(DIGEST_HOUR).create();
   Logger.log('Applications sheet: ' + book_('app').getUrl());
   Logger.log('Professors sheet:   ' + book_('prof').getUrl());
+  Logger.log('Script time zone: ' + Session.getScriptTimeZone() + ' (change it in Project Settings if it is wrong). Morning to-do email at about ' + TODO_HOUR + ':00.');
   Logger.log('Daily reminder email scheduled for about ' + DIGEST_HOUR + ':00, weekly summary on Mondays.');
 }
 
@@ -104,8 +120,10 @@ function book_(kind) {
 
 function sheet_(kind) {
   const cfg = CFG[kind];
-  const sh = book_(kind).getSheets()[0];
-  if (sh.getName() !== cfg.tab) sh.setName(cfg.tab);
+  const ss = book_(cfg.book || kind);
+  let sh;
+  if (cfg.book) sh = ss.getSheetByName(cfg.tab) || ss.insertSheet(cfg.tab);
+  else { sh = ss.getSheets()[0]; if (sh.getName() !== cfg.tab) sh.setName(cfg.tab); }
   sh.getRange(1, 1, 1, cfg.head.length).setValues([cfg.head]).setFontWeight('bold');
   sh.setFrozenRows(1);
   sh.getRange(1, 1, sh.getMaxRows(), cfg.head.length).setNumberFormat('@'); // keep dates as text
@@ -116,6 +134,11 @@ function rows_(kind) {
   const head = CFG[kind].head;
   return sheet_(kind).getDataRange().getValues().slice(1).filter(r => r[0]).map(r =>
     Object.fromEntries(head.map((h, i) => [h, r[i] === undefined ? '' : String(r[i])])));
+}
+
+function rowsSince_(kind, days) {
+  const cut = Utilities.formatDate(new Date(Date.now() - days * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return rows_(kind).filter(r => r.date >= cut);
 }
 
 function obj_(kind, sh, row) {
@@ -129,10 +152,12 @@ function state_() {
     applications: rows_('app'),
     professors: rows_('prof'),
     events: rows_('event'),
-    urls: { applications: book_('app').getUrl(), professors: book_('prof').getUrl(), events: book_('event').getUrl() },
+    todos: rowsSince_('todo', 60),         // only the last 60 days travel to the dashboard
+    reviews: rowsSince_('review', 90),
+    urls: { applications: book_('app').getUrl(), professors: book_('prof').getUrl(), events: book_('event').getUrl(), todo: book_('todo').getUrl() },
     sites: sites_(),
     settings: settings_(),
-    schema: { app: CFG.app.head, prof: CFG.prof.head, event: CFG.event.head }   // lets the dashboard detect an outdated script
+    schema: { app: CFG.app.head, prof: CFG.prof.head, event: CFG.event.head, todo: CFG.todo.head }   // lets the dashboard detect an outdated script
   };
 }
 
@@ -207,9 +232,37 @@ function write_(d) {
   const kind = d.kind, cfg = CFG[kind], sh = sheet_(kind);
   if (!cfg) throw new Error('Unknown kind: ' + kind);
 
+  if (kind === 'todo' && d.action === 'todoMove') {              // carry unfinished tasks to another day
+    const vals = sh.getDataRange().getValues(), dI = cfg.head.indexOf('date') + 1, pI = cfg.head.indexOf('postponed');
+    for (let r = 1; r < vals.length; r++) {
+      if (!d.ids.includes(String(vals[r][0]))) continue;
+      sh.getRange(r + 1, dI).setValue(d.to);
+      sh.getRange(r + 1, pI + 1).setValue(String((parseInt(vals[r][pI], 10) || 0) + 1));
+    }
+    return;
+  }
+  if (kind === 'todo' && d.action === 'todoClear') {             // clear ticks / delete unfinished for one day
+    const vals = sh.getDataRange().getValues(), dI = cfg.head.indexOf('date'), doneI = cfg.head.indexOf('done'), atI = cfg.head.indexOf('doneAt');
+    for (let r = vals.length - 1; r >= 1; r--) {
+      if (String(vals[r][dI]) !== d.date) continue;
+      const done = String(vals[r][doneI]) === '1';
+      if (d.mode === 'ticks' && done) { sh.getRange(r + 1, doneI + 1).setValue(''); sh.getRange(r + 1, atI + 1).setValue(''); }
+      if (d.mode === 'unfinished' && !done) sh.deleteRow(r + 1);
+    }
+    return;
+  }
+  if (kind === 'review' && d.action === 'reviewSet') {           // one review per day: update or add
+    const vals = sh.getDataRange().getValues(), dI = cfg.head.indexOf('date');
+    let row = 0;
+    for (let r = 1; r < vals.length; r++) if (String(vals[r][dI]) === d.date) { row = r + 1; break; }
+    const rec = cfg.head.map(h => h === 'id' ? (row ? String(vals[row - 1][0]) : Utilities.getUuid()) : (d[h] === undefined ? '' : d[h]));
+    if (row) sh.getRange(row, 1, 1, cfg.head.length).setValues([rec]); else sh.appendRow(rec);
+    return;
+  }
+
   if (d.action === 'add') {
     const rec = Object.assign({}, d, { id: Utilities.getUuid() });
-    if (kind === 'app') fixEvents_(rec); else if (kind === 'event') fixConfEvents_(rec); else fixProfEvent_(rec);
+    if (kind === 'app') fixEvents_(rec); else if (kind === 'event') fixConfEvents_(rec); else if (kind === 'prof') fixProfEvent_(rec);
     sh.appendRow(cfg.head.map(h => rec[h] === undefined ? '' : rec[h]));
     return;
   }
@@ -411,4 +464,20 @@ function weeklySummary() {
     'Preparing: ' + count('Preparing') + ' | Submitted: ' + count('Submitted') + ' | Interviews: ' + count('Interview') +
     ' | Offers: ' + count('Offer') + ' | Waitlisted: ' + count('Waitlisted') + ' | Rejected: ' + count('Rejected'));
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Astro jobs: your week ahead', out.join('\n'));
+}
+
+/* ---------- morning to-do email (about 5 AM) ---------- */
+function morningTodo() {
+  const tz = Session.getScriptTimeZone(), fmt = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+  const today = fmt(new Date()), yesterday = fmt(new Date(Date.now() - 864e5));
+  const all = rowsSince_('todo', 3), mine = all.filter(t => t.date === today), prev = all.filter(t => t.date === yesterday);
+  const lines = ['Good morning! Your plan for ' + Utilities.formatDate(new Date(), tz, 'EEEE d MMMM') + ':', ''];
+  if (!mine.length) lines.push("Nothing is planned yet. Open your dashboard, go to To-do, and add today's tasks.");
+  mine.forEach(t => lines.push((String(t.done) === '1' ? '[x] ' : '[ ] ') + '(' + t.category + ') ' + t.text +
+    (Number(t.postponed) > 0 ? '   [postponed ' + t.postponed + 'x]' : '')));
+  if (prev.length) {
+    const d = prev.filter(t => String(t.done) === '1').length;
+    lines.push('', 'Yesterday: ' + d + ' of ' + prev.length + ' done (' + Math.round(d * 100 / prev.length) + '%).');
+  }
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'To-do for today: ' + mine.length + ' task(s)', lines.join('\n'));
 }
